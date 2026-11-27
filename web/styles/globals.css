@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Match the iframe's color scheme so the host page shows through the canvas. */
+html:has([data-sentio-widget]) {
+  background-color: transparent;
+  color-scheme: only light;
+}
 
 @layer utilities {
   /* 隐藏 Chrome, Safari 和 Opera 的滚动条 */

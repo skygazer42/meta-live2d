@@ -99,8 +99,7 @@
         "unavailable": "The project assistant is unavailable.",
         "retry": "Retry",
         "open": "Open {title}",
-        "collapse": "Collapse assistant",
-        "launcher": "Project assistant"
+        "collapse": "Collapse assistant"
       },
       "avatar": {
         "implementation": "Avatar renderer",
