@@ -13,6 +13,118 @@
   const iframeId = "sentio-bubble-window";
   const config = window[configKey];
 
+  if (config?.displayMode === "avatar") {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", mountAvatarWidget, { once: true });
+    } else {
+      mountAvatarWidget();
+    }
+    return;
+  }
+
+  function mountAvatarWidget() {
+    if (document.getElementById("sentio-avatar-widget")) return;
+
+    const base = new URL(config.baseUrl, window.location.href || window.location.origin);
+    if (!["https:", "http:"].includes(base.protocol) || base.username || base.password) {
+      throw new Error("Invalid Sentio widget address");
+    }
+    const root = document.createElement("div");
+    root.id = "sentio-avatar-widget";
+    root.style.cssText = "position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:2147483647";
+    document.body.append(root);
+
+    let frame;
+    let timeout;
+    let ready = false;
+    let open = false;
+    let active;
+
+    function send(type) {
+      frame?.contentWindow?.postMessage({
+        channel: "sentio-widget", type, open, pageId: active.pageId,
+      }, base.origin);
+    }
+
+    function sync() {
+      frame.style.width = open ? "min(420px, calc(100vw - 32px))" : "144px";
+      frame.style.height = open ? "min(620px, calc(100dvh - 32px))" : "162px";
+      if (ready) send("state");
+    }
+
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.hidden = true;
+    retry.textContent = "项目助手暂不可用，点击重试";
+    retry.style.cssText = "padding:10px 14px;border:1px solid #57534e;border-radius:12px;color:#fff;background:#292524;cursor:pointer";
+    retry.addEventListener("click", () => load(active));
+    root.append(retry);
+
+    function load(next) {
+      clearTimeout(timeout);
+      if (frame) {
+        send("dispose");
+        frame.remove();
+      }
+      active = next;
+      ready = false;
+      open = false;
+      retry.hidden = true;
+      frame = document.createElement("iframe");
+      frame.title = "Sentio 项目助手";
+      frame.allow = "microphone " + base.origin + "; autoplay " + base.origin;
+      frame.referrerPolicy = "strict-origin-when-cross-origin";
+      frame.style.cssText = "display:block;border:0;background:transparent;border-radius:20px";
+      const url = new URL(base.pathname.replace(/\/$/, "") + "/sentio/" + encodeURIComponent(next.appId), base.origin);
+      url.searchParams.set("presentation", "widget");
+      url.searchParams.set("hostOrigin", window.location.origin);
+      frame.src = url.href;
+      root.append(frame);
+      sync();
+      timeout = setTimeout(() => {
+        frame.style.display = "none";
+        retry.hidden = false;
+      }, 15000);
+    }
+
+    function setContext({ appId, pageId }) {
+      if (typeof appId !== "string" || !/^[\w-]{1,128}$/.test(appId) ||
+          (pageId !== undefined && (typeof pageId !== "string" || pageId.length > 128))) {
+        throw new Error("Invalid Sentio project context");
+      }
+      if (appId === active?.appId) {
+        active = { appId, pageId };
+        if (ready) send("state");
+        return;
+      }
+      load({ appId, pageId });
+    }
+
+    window.addEventListener("message", event => {
+      if (event.origin !== base.origin || event.source !== frame?.contentWindow ||
+          event.data?.channel !== "sentio-widget") return;
+      switch (event.data.type) {
+        case "ready":
+          ready = true;
+          clearTimeout(timeout);
+          retry.hidden = true;
+          frame.style.display = "block";
+          break;
+        case "expand":
+          if (ready) open = true;
+          break;
+        case "collapse":
+          if (ready) open = false;
+          break;
+        default:
+          return;
+      }
+      sync();
+    });
+    window.SentioWidget = { setContext };
+    setContext(config);
+  }
+
   // SVG icons for open and close states
   const svgIcons = {
     open: `<svg id="openIcon" width="24" height="24" viewBox="0 0 24 24" fill="white" xmlns="http://www.w3.org/2000/svg">

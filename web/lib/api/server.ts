@@ -80,7 +80,8 @@ export async function api_asr_infer_file(
     data: Blob,
     type: string = PROTOCOL.AUDIO_TYPE.MP3 as string,
     sampleRate: Number = 16000,
-    sampleWidth: Number = 2
+    sampleWidth: Number = 2,
+    signal?: AbortSignal,
 ): Promise<string> {
     const path = `${ASR_PATH}/engine/file`;
     const formData = new FormData();
@@ -92,7 +93,7 @@ export async function api_asr_infer_file(
     formData.append('sampleRate', String(sampleRate));
     formData.append('sampleWidth', String(sampleWidth));
 
-    return filePost(path, formData, null).then((response: PROTOCOL.StringResponse) => {
+    return filePost(path, formData, signal).then((response: PROTOCOL.StringResponse) => {
         return response.data;
     }).catch(() => {
         return "";

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { 
     useChatRecordStore, 
     useSentioAgentStore, 
@@ -6,11 +6,10 @@ import {
     useSentioBasicStore,
 } from "@/lib/store/sentio";
 import { useTranslations } from 'next-intl';
-import { CHAT_ROLE, EventResponse, STREAMING_EVENT_TYPE } from "@/lib/protocol";
-import { Live2dManager } from '@/lib/live2d/live2dManager';
+import { CHAT_ROLE, type ChatAction, type EventResponse, STREAMING_EVENT_TYPE } from "@/lib/protocol";
+import { useSentioSpeech } from '../speech';
 import { SENTIO_TTS_PUNC } from '@/lib/constants';
 import { base64ToArrayBuffer, ttsTextPreprocess } from '@/lib/func';
-import { convertMp3ArrayBufferToWavArrayBuffer } from "@/lib/utils/audio";
 import {
     api_tts_infer,
     api_agent_stream,
@@ -52,7 +51,7 @@ const findPuncIndex = (content: string, beginIndex: number) => {
     // 找最近的断句标点符号
     for (let i = 0; i < SENTIO_TTS_PUNC.length; i++) {
         const index = content.indexOf(SENTIO_TTS_PUNC[i], beginIndex);
-        if (index > beginIndex) {
+        if (index >= beginIndex) {
             if (latestIndex < 0 || index < latestIndex) {
                 latestIndex = index;
             }
@@ -61,179 +60,153 @@ const findPuncIndex = (content: string, beginIndex: number) => {
     return latestIndex;
 }
 
-export function useChatWithAgent() {
-    const [ chatting, setChatting ] = useState(false);
+export interface ChatTransport {
+    stream: (
+        message: string, conversationId: string, signal: AbortSignal,
+        onEvent: (event: EventResponse) => void, onError: (error: Error) => void
+    ) => void;
+    synthesize: (message: string, signal: AbortSignal) => Promise<string>;
+    speechEnabled: boolean;
+}
+
+export function useChatWithAgent(transport?: ChatTransport) {
+    const [chatting, setChatting] = useState(false);
     const { engine: agentEngine, settings: agentSettings } = useSentioAgentStore();
-    const { engine: ttsEngine, settings: ttsSettings } = useSentioTtsStore();
-    const { sound } = useSentioBasicStore();
-
-    const { addChatRecord, updateLastRecord } = useChatRecordStore();
+    const { engine: ttsEngine, settings: ttsSettings, enable: ttsEnabled } = useSentioTtsStore();
+    const sound = useSentioBasicStore(state => state.sound);
+    const player = useSentioSpeech();
     const controller = useRef<AbortController | null>(null);
-    const conversationId = useRef<string>("");
-    const messageId = useRef<string>("");
+    const conversationId = useRef("");
 
-    const abort = () => {
+    const abort = useCallback(() => {
+        controller.current?.abort();
+        controller.current = null;
+        player.stop();
         setChatting(false);
-        // 停止音频播放
-        Live2dManager.getInstance().stopAudio();
-        if (controller.current) {
-            controller.current.abort("abort");
-            controller.current = null;
-        }
-    }
+    }, [player]);
 
-    const chatWithAgent = (
-        message: string, 
+    useEffect(() => {
+        conversationId.current = "";
+        return abort;
+    }, [abort, agentEngine, agentSettings]);
+
+    function chat(
+        message: string,
         postProcess?: (conversation_id: string, message_id: string, think: string, content: string) => void
-    ) => {
+    ) {
+        abort();
+        const request = new AbortController();
+        controller.current = request;
+        const { signal } = request;
+        const { activeScope, addChatRecord, updateLastRecord } = useChatRecordStore.getState();
+        const isCurrent = () => !signal.aborted && useChatRecordStore.getState().activeScope === activeScope;
+        const spoken = transport ? transport.speechEnabled : sound && ttsEnabled;
+        if (spoken) void player.unlock();
+
         addChatRecord({ role: CHAT_ROLE.HUMAN, think: "", content: message });
         addChatRecord({ role: CHAT_ROLE.AI, think: "", content: "..." });
-        controller.current = new AbortController();
         setChatting(true);
-        let agentResponse = "";
-        let agentThink = "";
-        let ttsProcessIndex = 0;
-        let agentDone = true;
 
-        const doTTS = () => {
-            if (!!!controller.current) return;
-            // agent持续输出中 | agentResponse未处理完毕
-            if (!agentDone || agentResponse.length > ttsProcessIndex) {
-                let ttsText = "";
-                const ttsCallback = (ttsResult: string) => {
-                    if (ttsResult != "") {
-                        const audioData = base64ToArrayBuffer(ttsResult);
-                        convertMp3ArrayBufferToWavArrayBuffer(audioData).then((buffer) => {
-                            // 将音频数据放入队列
-                            Live2dManager.getInstance().pushAudioQueue(buffer);
-                            ttsText = "";  
-                        })
-                    }
-                    // TTS处理完毕，继续处理下一个断句
-                    doTTS();
-                }
+        let content = "";
+        const think = "";
+        let messageId = "";
+        let spokenUntil = 0;
+        let finished = false;
+        let speech = Promise.resolve();
+        const actions: ChatAction[] = [];
 
-                let beginIndex = ttsProcessIndex;
-                while (beginIndex >= ttsProcessIndex) {
-                    const puncIndex = findPuncIndex(agentResponse, beginIndex);
-                    // 找到断句
-                    if (puncIndex > beginIndex) {
-                        if (puncIndex - ttsProcessIndex > SENTIO_TTS_SENTENCE_LENGTH_MIN) {
-                            ttsText = agentResponse.substring(ttsProcessIndex, puncIndex + 1);
-                            ttsProcessIndex = puncIndex + 1;
-                            break;
-                        } else {
-                            // 长度不符合, 继续往后找
-                            beginIndex = puncIndex + 1;
-                            continue;
-                        }
-                    }
-                    // 未找到
-                    beginIndex = -1;
-                }
-                if (ttsText.length == 0 && agentDone) {
-                    // agent输出完毕，但未找到断句符号，则将剩余内容全部进行TTS
-                    ttsText = agentResponse.substring(ttsProcessIndex);
-                    ttsProcessIndex = agentResponse.length;
-                }
-                if (ttsText != "") {
-                    // 处理断句tts
-                    const processText = ttsTextPreprocess(ttsText);
-                    if (!!processText) {
-                        api_tts_infer(
-                            ttsEngine, 
-                            ttsSettings, 
-                            processText, 
-                            controller.current?.signal
-                        ).then((ttsResult) => {ttsCallback(ttsResult)});
-                    } else {
-                        ttsCallback("");
-                    }
-                } else {
-                    // 10ms 休眠定时器执行
-                    setTimeout(() => {
-                        doTTS();
-                    }, 10);
-                }
-            } else {
-                // 正常对话结束
-                setChatting(false);
-            }
+        function renderReply() {
+            updateLastRecord({
+                role: CHAT_ROLE.AI,
+                think,
+                content,
+                ...(actions.length ? { actions: [...actions] } : {}),
+            });
         }
-        const agentCallback = (response: EventResponse) => {
-            const event = response.event;
-            const data = response.data;
+
+        function speakThrough(end: number) {
+            const text = ttsTextPreprocess(content.slice(spokenUntil, end));
+            spokenUntil = end;
+            if (!text) return;
+            speech = speech.then(async () => {
+                if (!isCurrent()) return;
+                const audio = transport
+                    ? await transport.synthesize(text, signal)
+                    : await api_tts_infer(ttsEngine, ttsSettings, text, signal);
+                if (audio && isCurrent()) player.enqueue(base64ToArrayBuffer(audio));
+            }).catch(() => {
+                if (isCurrent()) addToast({ title: 'TTS', color: 'warning' });
+            });
+        }
+
+        function onError(error: Error) {
+            if (!isCurrent() || finished) return;
+            abort();
+            if (!content) updateLastRecord({ role: CHAT_ROLE.AI, think: "", content: error.message });
+        }
+
+        function onEvent({ event, data }: EventResponse) {
+            if (!isCurrent() || finished) return;
             switch (event) {
                 case STREAMING_EVENT_TYPE.CONVERSATION_ID:
                     conversationId.current = data;
                     break;
                 case STREAMING_EVENT_TYPE.MESSAGE_ID:
-                    messageId.current = data;
+                    messageId = data;
                     break;
                 case STREAMING_EVENT_TYPE.THINK:
-                    // agentThink += data;
-                    // updateLastRecord({ role: CHAT_ROLE.AI, think: agentThink, content: agentResponse });
                     break;
-                case STREAMING_EVENT_TYPE.TEXT:
-                    agentResponse += data;
-                    updateLastRecord({ role: CHAT_ROLE.AI, think: agentThink, content: agentResponse });
-                    if (agentDone) {
-                        // 首次触发TTS
-                        agentDone = false;
-                        if (sound) {
-                            doTTS();
-                        }
+                case STREAMING_EVENT_TYPE.TEXT: {
+                    content += data;
+                    renderReply();
+                    if (!spoken) break;
+                    let index = findPuncIndex(content, spokenUntil);
+                    while (index >= 0) {
+                        if (index - spokenUntil >= SENTIO_TTS_SENTENCE_LENGTH_MIN) speakThrough(index + 1);
+                        index = findPuncIndex(content, index + 1);
                     }
                     break;
+                }
+                case STREAMING_EVENT_TYPE.ACTION: {
+                    const action = readChatAction(data);
+                    if (action && !actions.some(item => item.actionId === action.actionId)) {
+                        actions.push(action);
+                        renderReply();
+                    }
+                    break;
+                }
                 case STREAMING_EVENT_TYPE.ERROR:
-                    // 错误处理
-                    addToast({
-                        title: data,
-                        color: "danger",
-                    });
-                    agentDone = true;
-                    setChatting(false);
+                    onError(new Error(data));
+                    addToast({ title: data, color: 'danger' });
                     break;
                 case STREAMING_EVENT_TYPE.TASK:
-                case STREAMING_EVENT_TYPE.DONE:
-                    // agent输出结束, 后处理执行若存在
-                    if (postProcess) {
-                        postProcess(conversationId.current, messageId.current, agentThink, agentResponse);
-                    }
-                    if (agentDone) {
-                        setChatting(false);
-                    } else {
-                        agentDone = true;
-                    }
+                    postProcess?.(conversationId.current, messageId, think, content);
                     break;
-                default:
+                case STREAMING_EVENT_TYPE.DONE:
+                    finished = true;
+                    if (spoken) speakThrough(content.length);
+                    postProcess?.(conversationId.current, messageId, think, content);
+                    void speech.then(() => {
+                        if (isCurrent()) setChatting(false);
+                    });
                     break;
             }
         }
-        const agentErrorCallback = (error: Error) => {
-            agentDone = true;
-            controller.current = null;
-            setChatting(false);
-        }
-        api_agent_stream(agentEngine, agentSettings, message, conversationId.current, controller.current.signal, agentCallback, agentErrorCallback);
-    }
 
-    const chat = (
-        message: string,
-        postProcess?: (conversation_id: string, message_id: string, think: string, content: string) => void
-    ) => {
-        // 新对话终止旧对话
-        abort();
-        chatWithAgent(message, postProcess);
+        if (transport) transport.stream(message, conversationId.current, signal, onEvent, onError);
+        else api_agent_stream(agentEngine, agentSettings, message, conversationId.current, signal, onEvent, onError);
     }
-
-    useEffect(() => {
-        // createConversation(()=>{}, true);
-        conversationId.current = "";
-        return () => {
-            abort(); // 终止对话
-        }
-    }, [agentEngine, agentSettings])
 
     return { chat, abort, chatting, conversationId };
+}
+
+function readChatAction(value: string): ChatAction | undefined {
+    try {
+        const { actionId, label, url } = JSON.parse(value) as ChatAction;
+        if (typeof actionId !== 'string' || typeof label !== 'string' || typeof url !== 'string') return;
+        if (new URL(url).protocol !== 'https:') return;
+        return { actionId, label, url };
+    } catch {
+        // Ignore malformed action events while continuing the reply.
+    }
 }

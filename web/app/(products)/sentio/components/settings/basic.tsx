@@ -1,18 +1,21 @@
 'use client'
 
-import React from "react";
+import React, { useContext } from "react";
 import { useTranslations } from 'next-intl';
 import {
     Switch,
     Slider,
-    Divider
+    Divider,
+    Select,
+    SelectItem,
 } from "@heroui/react";
 import { Card, CardBody } from "@heroui/react";
 import {
     useSentioBasicStore,
     useSentioVisionStore
 } from "@/lib/store/sentio";
-import { Live2dManager } from "@/lib/live2d/live2dManager";
+import { AVATARS, isAvatarImplementation } from "../../avatars/catalog";
+import { AvatarContext } from "../../avatars/session";
 import * as CONSTANTS from '@/lib/constants';
 
 // 简化的视觉检测基础设置 - 只保留最基本的开关
@@ -51,6 +54,8 @@ const VisionBasicSettings = () => {
 
 export function BasicTab() {
     const t = useTranslations('Products.sentio.settings.basic');
+    const avatarText = useTranslations('Products.sentio.avatar');
+    const avatar = useContext(AvatarContext);
     const { sound, lipFactor, showThink, setSound, setLipFactor, setShowThink } = useSentioBasicStore();
 
     const renderParam = (name: string, component: React.ReactNode) => {
@@ -67,7 +72,29 @@ export function BasicTab() {
             <CardBody>
                 <div className="flex flex-col gap-2">
                     <div className="flex flex-col mt-2 gap-6">
-                        {/* 原有的基础设置 */}
+                        {avatar && (
+                            <Select
+                                label={avatarText('implementation')}
+                                className="max-w-md"
+                                selectedKeys={isAvatarImplementation(avatar.requested.implementation) ? [avatar.requested.implementation] : []}
+                                description={avatar.isLoading && isAvatarImplementation(avatar.requested.implementation)
+                                    ? avatar.displayed && isAvatarImplementation(avatar.displayed.implementation)
+                                        ? avatarText('switchingFrom', {
+                                            current: AVATARS[avatar.displayed.implementation].label,
+                                            target: AVATARS[avatar.requested.implementation].label,
+                                        })
+                                        : avatarText('switching', { implementation: AVATARS[avatar.requested.implementation].label })
+                                    : undefined}
+                                onSelectionChange={keys => {
+                                    const implementation = keys === 'all' ? '' : String(keys.values().next().value ?? '');
+                                    if (isAvatarImplementation(implementation)) avatar.selectImplementation(implementation);
+                                }}
+                            >
+                                {Object.entries(AVATARS).map(([implementation, entry]) => (
+                                    <SelectItem key={implementation}>{implementation === 'webgl' ? avatarText('customWebgl') : entry.label}</SelectItem>
+                                ))}
+                            </Select>
+                        )}
                         {renderParam(
                             t('soundSwitch'),
                             <Switch
@@ -102,7 +129,6 @@ export function BasicTab() {
                                 onChangeEnd={(value) => {
                                     const newFactor = typeof value === 'number' ? value : value[0];
                                     setLipFactor(newFactor);
-                                    Live2dManager.getInstance().setLipFactor(newFactor);
                                 }}
                             />
                         )}

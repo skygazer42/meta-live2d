@@ -4,6 +4,8 @@
 @Author  :   一力辉 
 '''
 
+from contextlib import aclosing
+
 from ..builder import AGENTS
 from ..agentBase import BaseAgent
 from digitalHuman.protocol import *
@@ -20,6 +22,7 @@ class OpenaiApiAgent(BaseAgent):
         input: TextMessage, 
         streaming: bool = True,
         conversation_id: str = "",
+        context_messages: tuple[RoleMessage, ...] = (),
         **kwargs
     ):
         try:
@@ -36,31 +39,27 @@ class OpenaiApiAgent(BaseAgent):
                 conversation_id = await self.createConversation()
                 yield eventStreamConversationId(conversation_id)
 
-            async def generator(user_id: str, conversation_id: str, query: str):
-                thinkResponses = ""
-                responses = ""
-                currentMessage = [RoleMessage(role=ROLE_TYPE.USER, content=query)]
-                messages = currentMessage
-                async for chunk in OpenaiLLM.chat(
+            async def generator():
+                messages = [*context_messages, RoleMessage(role=ROLE_TYPE.USER, content=input.data)]
+                async with aclosing(OpenaiLLM.chat(
                     base_url=API_URL,
                     api_key=API_KEY,
                     model=API_MODEL,
                     messages=messages
-                ):
-                    if not chunk: continue
-                    if len(chunk.choices) == 0: continue
-                    delta = chunk.choices[0].delta.model_dump()
-                    if 'reasoning_content' in delta and delta['reasoning_content']:
-                        reasoning_content = delta['reasoning_content']
-                        thinkResponses += reasoning_content
-                        yield (EVENT_TYPE.THINK, reasoning_content)
-                    elif 'content' in delta and delta['content']:
-                        content = delta['content']
-                        responses += content
-                        yield (EVENT_TYPE.TEXT, content)
-                currentMessage.append(RoleMessage(role=ROLE_TYPE.ASSISTANT, content=responses))
-            async for parseResult in resonableStreamingParser(generator(user.user_id, conversation_id, input.data)):
-                yield parseResult
+                )) as chunks:
+                    async for chunk in chunks:
+                        if not chunk or not chunk.choices:
+                            continue
+                        delta = chunk.choices[0].delta.model_dump()
+                        if delta.get("reasoning_content"):
+                            yield EVENT_TYPE.THINK, delta["reasoning_content"]
+                        elif delta.get("content"):
+                            yield EVENT_TYPE.TEXT, delta["content"]
+
+            async with aclosing(generator()) as chunks:
+                async with aclosing(resonableStreamingParser(chunks)) as events:
+                    async for event in events:
+                        yield event
             yield eventStreamDone()
         except Exception as e:
             logger.error(f"[OpenaiApiAgent] Exception: {e}", exc_info=True)

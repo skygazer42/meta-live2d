@@ -35,6 +35,7 @@ export class LAppLive2DManager {
    * 現在のシーンで保持しているすべてのモデルを解放する
    */
   private releaseAllModel(): void {
+    this._models.at(0)?.release();
     this._models.clear();
   }
 
@@ -90,6 +91,7 @@ export class LAppLive2DManager {
    */
   public onUpdate(): void {
     const { width, height } = this._subdelegate.getCanvas();
+    if (!width || !height) return;
 
     const projection: CubismMatrix44 = new CubismMatrix44();
     const model: LAppModel = this._models.at(0);
@@ -170,14 +172,15 @@ export class LAppLive2DManager {
     this._subdelegate = null;
     this._viewMatrix = new CubismMatrix44();
     this._models = new csmVector<LAppModel>();
-    this._character = null;
     // this._sceneIndex = 0;
   }
 
   /**
    * 解放する。
    */
-  public release(): void {}
+  public release(): void {
+    this.releaseAllModel();
+  }
 
   /**
    * 初期化する。
@@ -185,26 +188,28 @@ export class LAppLive2DManager {
    */
   public initialize(subdelegate: LAppSubdelegate): void {
     this._subdelegate = subdelegate;
-    this.changeCharacter(this._character);
   }
 
-  public changeCharacter(character: ResourceModel | null) {
-    if (character == null) {
-      this.releaseAllModel();
-      return;
-    }
-    let dir = getCharacterModelDir(character.link);
-    let modelJsonName: string = `${character.name}.model3.json`;
+  public changeCharacter(
+    character: ResourceModel,
+    signal: AbortSignal,
+    getMouthOpen: () => number,
+    onReady: () => void,
+    onError: (error: Error) => void
+  ): void {
+    const dir = getCharacterModelDir(character.link);
+    const modelJsonName = `${character.name}.model3.json`;
     if (LAppDefine.DebugLogEnable) {
       LAppPal.printMessage(`[APP]model json: ${modelJsonName}`);
     }
 
     this.releaseAllModel();
-    const instance = new LAppModel();
+    const instance = new LAppModel(signal, getMouthOpen, onReady);
     instance.setSubdelegate(this._subdelegate);
-    instance.loadAssets(dir, modelJsonName);
     this._models.pushBack(instance);
-    this._character = character;
+    void instance.loadAssets(dir, modelJsonName).catch(error => {
+      if (!signal.aborted) onError(error instanceof Error ? error : new Error(String(error)));
+    });
   }
 
   /**
@@ -215,7 +220,6 @@ export class LAppLive2DManager {
   _viewMatrix: CubismMatrix44; // モデル描画に用いるview行列
   _models: csmVector<LAppModel>; // モデルインスタンスのコンテナ
   // private _sceneIndex: number; // 表示するシーンのインデックス値
-  private _character: ResourceModel | null;
 
   // モーション再生開始のコールバック関数
   beganMotion = (self: ACubismMotion): void => {

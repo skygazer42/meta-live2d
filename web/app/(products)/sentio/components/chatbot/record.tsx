@@ -41,20 +41,16 @@ const ChatThink = memo(function ChatThink({message, thinking}: {message: string,
 
 ChatThink.displayName = 'ChatThink';
 
-export const ChatRecord = () => {
+export const ChatRecord = ({ className }: { className?: string }) => {
     const chatbotRef = useRef<HTMLDivElement>(null);
-    const { chatRecord, clearChatRecord } = useChatRecordStore();
+    const chatRecord = useChatRecordStore(state => state.chatRecord);
     useEffect(() => {
         // 聊天滚动条到底部
         chatbotRef.current.scrollTop = chatbotRef.current.scrollHeight + 100;
     }, [chatRecord]);
 
-    useEffect(() => {
-        // 新窗口清空聊天记录
-        clearChatRecord();
-    }, [clearChatRecord]);
     return (
-        <div className='flex flex-col w-full space-y-4 p-3 overflow-y-auto no-scrollbar z-10' ref={chatbotRef}>
+        <div className={clsx('flex flex-col w-full space-y-4 p-3 overflow-y-auto no-scrollbar z-10', className)} ref={chatbotRef}>
             {
                 chatRecord.map((message: ChatMessage, index: number) => (
                     <div key={index}>
@@ -81,6 +77,12 @@ export const ChatRecord = () => {
                                     {/* 回复内容展示 */}
                                     {/*这里将\n替换为 两个空格 + \n 是为了兼容Markdown的语法 */}
                                     <Markdown remarkPlugins={[remarkGfm]}>{message.content.replace(/\\n/g, "  \n")}</Markdown>
+                                    {message.actions?.map(action => (
+                                        <a key={action.actionId} href={action.url} target="_blank" rel="noreferrer"
+                                            className="self-start rounded-lg border border-default-300 px-3 py-2 text-sm font-medium text-primary">
+                                            {action.label}
+                                        </a>
+                                    ))}
                                 </CardBody>
                             </Card>
                         </div>

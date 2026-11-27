@@ -1,69 +1,65 @@
 'use client'
 
 import { useEffect, useRef, useState } from "react";
-import { Live2d } from './components/live2d';
+import { AvatarSession } from './avatars/session';
+import { AVATARS, isAvatarImplementation } from './avatars/catalog';
+import type { AvatarSelection } from './avatars/selection';
+import { SentioSpeechProvider, SpeechPlaybackNotice } from './speech';
 import ChatBot from './components/chatbot';
 import { Header } from './components/header';
 import { useAppConfig } from "./hooks/appConfig";
 import { Spinner } from "@heroui/react";
 import { api_common_get_app_config } from "@/lib/api/server";
-import { useChatRecordStore } from "@/lib/store/sentio";
+import { useChatRecordStore, useSentioCharacterStore, type AvatarCharacters } from "@/lib/store/sentio";
 
 
 export default function App({ appId }: { appId?: string }) {
+    return <SentioApp key={appId ? `app:${appId}` : 'standalone'} appId={appId} />;
+}
+
+function SentioApp({ appId }: { appId?: string }) {
     const { setAppConfig } = useAppConfig();
-    const [ isLoading, setIsLoading ] = useState(true);
-    const [ loadError, setLoadError ] = useState<string | null>(null);
-    const { setScope } = useChatRecordStore();
-    const scope = appId || "default";
+    const [avatar, setAvatar] = useState<{ initial: AvatarSelection; characters: AvatarCharacters }>();
+    const [loadError, setLoadError] = useState<string | null>(null);
     const setAppConfigRef = useRef(setAppConfig);
-    const setScopeRef = useRef(setScope);
 
     useEffect(() => {
         setAppConfigRef.current = setAppConfig;
     }, [setAppConfig]);
 
     useEffect(() => {
-        setScopeRef.current = setScope;
-    }, [setScope]);
-    
-    // 初始化应用
-    useEffect(() => {
         let disposed = false;
 
         const initializeApp = async () => {
-            setIsLoading(true);
-            setLoadError(null);
-            setScopeRef.current(scope);
+            useChatRecordStore.getState().setScope(appId || 'default');
             let config = null;
             if (appId) {
                 config = await api_common_get_app_config(appId);
+            } else {
+                await useSentioCharacterStore.persist?.rehydrate();
             }
             if (disposed) return;
             if (appId && !config) {
                 setLoadError(`应用 ${appId} 不存在或加载失败`);
-                setIsLoading(false);
                 return;
             }
             setAppConfigRef.current(config);
-            setIsLoading(false);
+            const stored = useSentioCharacterStore.getState();
+            const implementation = config ? config.ext?.avatar_implementation ?? 'live2d' : stored.implementation;
+            const characters = config ? {} : stored.characters;
+            const fromConfig = config ? config.character : characters[stored.implementation];
+            const character = fromConfig ?? (
+                isAvatarImplementation(implementation) ? AVATARS[implementation].defaultCharacter : null
+            );
+            setAvatar({ initial: { implementation, character }, characters });
         };
 
-        initializeApp();
+        void initializeApp();
 
         return () => {
             disposed = true;
         };
-    }, [appId, scope])
-
-    if (isLoading) {
-        return (
-            <div className='w-full h-full'>
-                <Spinner className="w-screen h-screen z-10" color="secondary" size="lg" variant="wave" />
-                <Live2d />
-            </div>
-        );
-    }
+    }, [appId]);
 
     if (loadError) {
         return (
@@ -76,13 +72,21 @@ export default function App({ appId }: { appId?: string }) {
         );
     }
 
+    if (!avatar) {
+        return <Spinner className="h-screen w-screen" color="secondary" size="lg" variant="wave" />;
+    }
+
     return (
-        <div className='w-full h-full'>
-            <div className='flex flex-col w-full h-full'>
-                <Header />
-                <ChatBot />
-            </div>
-            <Live2d />
+        <div className="relative h-full w-full">
+            <SentioSpeechProvider>
+                <AvatarSession {...avatar} persistChoice={!appId}>
+                    <div className="pointer-events-none relative flex h-full w-full flex-col">
+                        <Header />
+                        <ChatBot />
+                    </div>
+                    <SpeechPlaybackNotice className="absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-black/75 px-3 py-2 text-sm text-white" />
+                </AvatarSession>
+            </SentioSpeechProvider>
         </div>
     );
 }

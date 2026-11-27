@@ -100,7 +100,7 @@ def api_get_app_config(app_id: str):
         app_configs = _load_app_configs()
         if app_id not in app_configs:
             raise KeyError(f"App config '{app_id}' not found")
-        response.data = app_configs[app_id]
+        response.data = {key: value for key, value in app_configs[app_id].items() if key != "widget"}
     except Exception as e:
         response.data = {}
         response.error(str(e))

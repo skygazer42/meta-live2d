@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo, useRef, useEffect, memo } from 'react';
+import { useContext, useState, useMemo, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import {
     Button,
@@ -25,7 +25,7 @@ import {
     useDraggable,
     addToast
 } from "@heroui/react";
-import { useSentioBackgroundStore, useSentioCharacterStore, useSentioCustomLive2DStore, CustomLive2DModel } from '@/lib/store/sentio';
+import { useSentioBackgroundStore, useSentioCustomLive2DStore, CustomLive2DModel } from '@/lib/store/sentio';
 import { 
     BACKGROUND_TYPE, 
     ResourceModel, 
@@ -35,7 +35,8 @@ import {
 import { BUSINESS_COOPERATION_URL } from '@/lib/constants';
 import * as CONSTANTS from '@/lib/constants';
 import { getSrcPath } from '@/lib/path';
-import { useLive2D } from './hooks/live2d';
+import { AVATARS, getLive2dCharacterPath, isAvatarImplementation } from './avatars/catalog';
+import { AvatarContext } from './avatars/session';
 import clsx from 'clsx';
 
 
@@ -49,22 +50,11 @@ const CUSTOM_LIVE2D_TYPE_OPTIONS = [
     CHARACTER_TYPE.IP,
 ] as const;
 
-function getCharacterModelPath(type: CHARACTER_TYPE) {
-    if (type == CHARACTER_TYPE.IP) {
-        return CONSTANTS.SENTIO_CHARACTER_IP_PATH;
-    }
-    if (type == CHARACTER_TYPE.CUSTOM) {
-        return CONSTANTS.SENTIO_CHARACTER_CUSTOM_PATH;
-    }
-    return CONSTANTS.SENTIO_CHARACTER_FREE_PATH;
-}
-
-function buildCustomLive2DResource(modelName: string, subType: CHARACTER_TYPE): CustomLive2DModel {
-    const modelPath = getCharacterModelPath(subType);
+function buildCustomLive2DResource(modelName: string, subType: CustomLive2DModel['sub_type']): CustomLive2DModel {
     return {
         name: modelName,
-        sub_type: subType as CHARACTER_TYPE.IP | CHARACTER_TYPE.CUSTOM | CHARACTER_TYPE.FREE,
-        link: getSrcPath(`${modelPath}/${modelName}/${modelName}.png`),
+        sub_type: subType,
+        link: getLive2dCharacterPath(subType, modelName),
     };
 }
 
@@ -233,7 +223,7 @@ function CustomLive2DConfigPanel() {
     const t = useTranslations('Products.sentio.gallery.characters');
     const { customLive2DModels, addCustomLive2DModel, removeCustomLive2DModel } = useSentioCustomLive2DStore();
     const [modelName, setModelName] = useState('');
-    const [subType, setSubType] = useState<CHARACTER_TYPE>(CHARACTER_TYPE.CUSTOM);
+    const [subType, setSubType] = useState<CustomLive2DModel['sub_type']>(CHARACTER_TYPE.CUSTOM);
     const normalizedModelName = modelName.trim();
     const previewPath = normalizedModelName ? buildCustomLive2DResource(normalizedModelName, subType).link : '';
 
@@ -262,8 +252,9 @@ function CustomLive2DConfigPanel() {
                     label={t('resourceType')}
                     selectedKeys={[subType]}
                     onSelectionChange={(keys) => {
-                        const key = Array.from(keys)[0] as CHARACTER_TYPE | undefined;
-                        if (key) setSubType(key);
+                        const key = keys === 'all' ? undefined : keys.currentKey;
+                        const type = CUSTOM_LIVE2D_TYPE_OPTIONS.find(option => option === key);
+                        if (type) setSubType(type);
                     }}
                 >
                     {CUSTOM_LIVE2D_TYPE_OPTIONS.map((type) => (
@@ -302,98 +293,77 @@ function CustomLive2DConfigPanel() {
 
 function CharactersTab() {
     const t = useTranslations('Products.sentio.gallery.characters');
-    const { character, setCharacter } = useSentioCharacterStore();
+    const avatar = useContext(AvatarContext);
     const { customLive2DModels } = useSentioCustomLive2DStore();
-    const [characterType, setCharacterType] = useState<string>(t('all'));
-    const { setLive2dCharacter } = useLive2D();
-    // 映射关系
+    const [characterType, setCharacterType] = useState(CHARACTER_TYPE.ALL);
+    if (!avatar) return null;
+
+    const { requested } = avatar;
+    const implementation = requested.implementation;
+    if (!isAvatarImplementation(implementation)) return null;
+    const isLive2d = implementation === 'live2d';
+    const characters: ResourceModelExtend[] = [...AVATARS[implementation].characters];
+    if (isLive2d) characters.push(...customLive2DModels.map(toCharacterResource));
+
     const characterTypeMap = {
-        [t('all')]: CHARACTER_TYPE.ALL,
-        [t('ip')]: CHARACTER_TYPE.IP,
-        [t('custom')]: CHARACTER_TYPE.CUSTOM,
-        [t('free')]: CHARACTER_TYPE.FREE,
+        [CHARACTER_TYPE.ALL]: t('all'),
+        [CHARACTER_TYPE.IP]: t('ip'),
+        [CHARACTER_TYPE.CUSTOM]: t('custom'),
+        [CHARACTER_TYPE.FREE]: t('free'),
     };
-    const getCharacters = (type: CHARACTER_TYPE): ResourceModelExtend[] => {
-        var characters: ResourceModelExtend[] = [];
-        // 静态图 / 动态图 处理
-        var models = [];
-        var modelPath = getCharacterModelPath(type);
-        if (type == CHARACTER_TYPE.IP) {
-            models = CONSTANTS.SENTIO_CHARACTER_IP_MODELS;
+    const chooseCharacter = (index: number | null) => {
+        if (index === null) {
+            avatar.selectCharacter(implementation, null);
+            return;
         }
-        else if (type == CHARACTER_TYPE.CUSTOM) {
-            models = CONSTANTS.SENTIO_CHARACTER_CUSTOM_MODELS;
-        }
-        else {
-            models = CONSTANTS.SENTIO_CHARACTER_FREE_MODELS;
-        }
-
-        for (const model of models) {
-            characters.push({
-                resource_id: `${type}_${model}`,
-                name: model,
-                sub_type: type,
-                link: getSrcPath(`${modelPath}/${model}/${model}.png`),
-                type: RESOURCE_TYPE.CHARACTER
-            });
-        }
-        return characters;
-    }
-
-    const freeCharacters = useMemo(() => getCharacters(CHARACTER_TYPE.FREE), [])
-    const ipCharacters = useMemo(() => getCharacters(CHARACTER_TYPE.IP), []);
-    const customCharacters = useMemo(() => getCharacters(CHARACTER_TYPE.CUSTOM), []);
-    const browserConfiguredCharacters = useMemo(() => customLive2DModels.map(toCharacterResource), [customLive2DModels]);
-    const characters = [...freeCharacters, ...ipCharacters, ...customCharacters, ...browserConfiguredCharacters];
-
-    const choiceCharacter = (index: number | null) => {
-        if (index != null) {
-            const selectedCharacter = characters[index];
-            if (!selectedCharacter) return;
-            if (character && character.name == selectedCharacter.name && character.resource_id == selectedCharacter.resource_id) return;
-            setCharacter(selectedCharacter);
-            setLive2dCharacter(selectedCharacter);
-        } else {
-            setCharacter(null);
-            setLive2dCharacter(null);
-        }
-    }
-
+        const selectedCharacter = characters[index];
+        if (selectedCharacter) avatar.selectCharacter(implementation, selectedCharacter);
+    };
 
     return (
         <Card>
             <CardBody>
-                <div className='flex flex-col gap-4 max-h-96 overflow-y-auto'>
-                    <div className='flex flex-row items-center gap-2'>
-                        <Select
-                            className="max-w-md"
-                            name="characterTypeSelect"
-                            label={t('select')}
-                            key={t('select')}
-                            defaultSelectedKeys={[characterType as string]}
-                            onSelectionChange={(e) => setCharacterType(e.currentKey as string)}
-                        >
-                            {
-                                Object.keys(characterTypeMap).map((key) => (
-                                    <SelectItem key={key}>{key}</SelectItem>
-                                ))
-                            }
-                        </Select>
-                    </div>
-
-                    <Link className='hover:underline text-sm w-fit ml-2' href={BUSINESS_COOPERATION_URL} color='warning' isExternal>👉 {t('customLink')}</Link>
-                    <CustomLive2DConfigPanel />
+                <div className="flex max-h-96 flex-col gap-4 overflow-y-auto">
+                    {isLive2d && (
+                        <>
+                            <Select
+                                className="max-w-md"
+                                name="characterTypeSelect"
+                                label={t('select')}
+                                selectedKeys={[characterType]}
+                                disallowEmptySelection
+                                onSelectionChange={keys => {
+                                    if (keys !== 'all') setCharacterType(keys.currentKey as CHARACTER_TYPE);
+                                }}
+                            >
+                                {Object.entries(characterTypeMap).map(([type, label]) => (
+                                    <SelectItem key={type}>{label}</SelectItem>
+                                ))}
+                            </Select>
+                            <Link className="ml-2 w-fit text-sm hover:underline" href={BUSINESS_COOPERATION_URL} color="warning" isExternal>👉 {t('customLink')}</Link>
+                            <CustomLive2DConfigPanel />
+                        </>
+                    )}
                     <ImagesList
-                        current={character}
+                        current={avatar.displayed?.implementation === implementation ? avatar.displayed.character : null}
                         descs={characters}
                         enable={true}
-                        showType={characterTypeMap[characterType]}
-                        choiceFunc={choiceCharacter}
+                        showType={isLive2d ? characterType : CHARACTER_TYPE.ALL}
+                        choiceFunc={chooseCharacter}
                     />
+                    <Button
+                        size="sm"
+                        variant="flat"
+                        className="self-start"
+                        isDisabled={!requested.character}
+                        onPress={() => chooseCharacter(null)}
+                    >
+                        {t('clearCharacter')}
+                    </Button>
                 </div>
             </CardBody>
         </Card>
-    )
+    );
 }
 
 function GalleryTabs() {

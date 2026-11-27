@@ -29,20 +29,19 @@ class OpenaiLLM:
         if not base_url:
             base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"  # 默认走官方
 
-        client = AsyncOpenAI(base_url=base_url, api_key=api_key)
+        async with AsyncOpenAI(base_url=base_url, api_key=api_key) as client:
+            try:
+                completions = await client.chat.completions.create(
+                    model=model,
+                    messages=[m.model_dump() for m in messages],
+                    stream=True,
+                    **kwargs
+                )
+            except APIConnectionError as e:
+                raise RuntimeError(
+                    f"连接失败：请确认 base_url 是否为完整 URL（例如 https://api.openai.com/v1 ），当前：{base_url!r}"
+                ) from e
 
-        try:
-            completions = await client.chat.completions.create(
-                model=model,
-                messages=[m.model_dump() for m in messages],
-                stream=True,
-                **kwargs
-            )
-        except APIConnectionError as e:
-            # 给出更友好的错误信息
-            raise RuntimeError(
-                f"连接失败：请确认 base_url 是否为完整 URL（例如 https://api.openai.com/v1 ），当前：{base_url!r}"
-            ) from e
-
-        async for chunk in completions:
-            yield chunk
+            async with completions:
+                async for chunk in completions:
+                    yield chunk

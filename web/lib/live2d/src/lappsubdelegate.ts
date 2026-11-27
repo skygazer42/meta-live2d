@@ -11,7 +11,6 @@ import { LAppLive2DManager } from './lapplive2dmanager';
 import { LAppPal } from './lapppal';
 import { LAppTextureManager } from './lapptexturemanager';
 import { LAppView } from './lappview';
-import { ResourceModel } from '@/lib/protocol';
 
 /**
  * Canvasに関連する操作を取りまとめるクラス
@@ -34,8 +33,7 @@ export class LAppSubdelegate {
    * デストラクタ相当の処理
    */
   public release(): void {
-    this._resizeObserver.unobserve(this._canvas);
-    this._resizeObserver.disconnect();
+    this._resizeObserver?.disconnect();
     this._resizeObserver = null;
 
     this._live2dManager.release();
@@ -249,74 +247,28 @@ export class LAppSubdelegate {
   /**
    * マウスダウン、タッチダウンしたときに呼ばれる。
    */
-  public onPointBegan(pageX: number, pageY: number): void {
-    if (!this._view) {
-      LAppPal.printMessage('view notfound');
-      return;
-    }
+  public onPointBegan(clientX: number, clientY: number): void {
     this._captured = true;
-
-    const localX: number = pageX - this._canvas.offsetLeft;
-    const localY: number = pageY - this._canvas.offsetTop;
-
-    this._view.onTouchesBegan(localX, localY);
+    this._view.onTouchesBegan(...this.toCanvasPoint(clientX, clientY));
   }
 
-  /**
-   * マウスポインタが動いたら呼ばれる。
-   */
-  public onPointMoved(pageX: number, pageY: number): void {
-    if (!this._captured) {
-      return;
-    }
-
-    const localX: number = pageX - this._canvas.offsetLeft;
-    const localY: number = pageY - this._canvas.offsetTop;
-
-    this._view.onTouchesMoved(localX, localY);
+  public onPointMoved(clientX: number, clientY: number): void {
+    if (!this._captured) return;
+    this._view.onTouchesMoved(...this.toCanvasPoint(clientX, clientY));
   }
 
-  /**
-   * クリックが終了したら呼ばれる。
-   */
-  public onPointEnded(pageX: number, pageY: number): void {
+  public onPointEnded(clientX: number, clientY: number): void {
+    if (!this._captured) return;
     this._captured = false;
-
-    if (!this._view) {
-      LAppPal.printMessage('view notfound');
-      return;
-    }
-
-    const localX: number = pageX - this._canvas.offsetLeft;
-    const localY: number = pageY - this._canvas.offsetTop;
-
-    this._view.onTouchesEnded(localX, localY);
+    this._view.onTouchesEnded(...this.toCanvasPoint(clientX, clientY));
   }
 
-  /**
-   * タッチがキャンセルされると呼ばれる。
-   */
-  public onTouchCancel(pageX: number, pageY: number): void {
-    this._captured = false;
-
-    if (!this._view) {
-      LAppPal.printMessage('view notfound');
-      return;
-    }
-
-    const localX: number = pageX - this._canvas.offsetLeft;
-    const localY: number = pageY - this._canvas.offsetTop;
-
-    this._view.onTouchesEnded(localX, localY);
-  }
-
-  public isContextLost(): boolean {
-    return this._glManager.getGl().isContextLost();
-  }
-
-  public changeCharacter(character: ResourceModel | null) {
-    // _subdelegates中只有一个画布, 所以设置第一个即可
-    this._live2dManager.changeCharacter(character);
+  private toCanvasPoint(clientX: number, clientY: number): [number, number] {
+    const rect = this._canvas.getBoundingClientRect();
+    return [
+      (clientX - rect.left) * this._canvas.width / rect.width,
+      (clientY - rect.top) * this._canvas.height / rect.height
+    ];
   }
 
   private _canvas: HTMLCanvasElement;

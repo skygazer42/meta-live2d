@@ -1,18 +1,17 @@
-import { ENGINE_TYPE, AppConfig, ResourceModel, RESOURCE_TYPE, APP_TYPE } from "@/lib/protocol";
+import { useContext } from "react";
+import { ENGINE_TYPE, AppConfig, APP_TYPE } from "@/lib/protocol";
 import {
     useSentioBasicStore,
     useSentioAsrStore,
     useSentioTtsStore,
     useSentioAgentStore,
     useSentioBackgroundStore,
-    useSentioCharacterStore,
     useSentioChatModeStore,
     useSentioThemeStore,
     useChatRecordStore
 } from "@/lib/store/sentio";
-import { Live2dManager } from "@/lib/live2d/live2dManager";
-import { getSrcPath } from "@/lib/path";
-import { useLive2D } from "./live2d";
+import { AvatarContext } from "../avatars/session";
+import { AVATARS } from "../avatars/catalog";
 import * as CONSTANTS from '@/lib/constants';
 
 export function useAppConfig() {
@@ -20,38 +19,14 @@ export function useAppConfig() {
     const { enable: ttsEnable, setEnable: setTtsEnable, engine: ttsEngine, setEngine: setTtsEngine, setSettings: setTtsSettings, settings: ttsSettings } = useSentioTtsStore();
     const { setEnable: setAgentEnable, engine: agentEngine, setEngine: setAgentEngine, setSettings: setAgentSettings, settings: agentSettings } = useSentioAgentStore();
     const { background, setBackground } = useSentioBackgroundStore();
-    const { character, setCharacter } = useSentioCharacterStore();
+    const avatar = useContext(AvatarContext);
     const { sound, setSound, showThink, setShowThink, lipFactor, setLipFactor } = useSentioBasicStore();
     const { chatMode, setChatMode } = useSentioChatModeStore();
     const { theme, setTheme } = useSentioThemeStore();
     const { clearChatRecord } = useChatRecordStore();
-    const { setLive2dCharacter } = useLive2D();
-
-    const setCurrentCharacter = (character: ResourceModel | null) => {
-        if (character == null) {
-            const model = CONSTANTS.SENTIO_CHARACTER_DEFAULT;
-            const path = CONSTANTS.SENTIO_CHARACTER_FREE_PATH;
-            const defaultCharacter: ResourceModel = {
-                resource_id: "FREE_HaruGreeter",
-                name: model,
-                link: getSrcPath(CONSTANTS.SENTIO_CHARACTER_DEFAULT_PORTRAIT),
-                type: RESOURCE_TYPE.CHARACTER,
-            };
-            setCharacter(defaultCharacter);
-            setLive2dCharacter(defaultCharacter);
-        } else {
-            setCharacter(character);
-            setLive2dCharacter(character);
-        }
-    }
     
     const setCurrentTheme = (theme: APP_TYPE) => {
         setTheme(theme);
-    }
-
-    const setCurrentLipFactor = (lipFactor: number) => {
-        setLipFactor(lipFactor);
-        Live2dManager.getInstance().setLipFactor(lipFactor);
     }
 
     const getAppConfig = (): AppConfig => {
@@ -79,13 +54,14 @@ export function useAppConfig() {
                 config: agentSettings
             },
             background: background,
-            character: character,
+            character: avatar?.displayed?.character ?? null,
             type: theme,
             ext: {
                 sound: sound,
                 showThink: showThink,
                 lip_factor: lipFactor,
-                chat_mode: chatMode
+                chat_mode: chatMode,
+                avatar_implementation: avatar?.displayed?.implementation ?? 'live2d',
             }
         }
     }
@@ -99,18 +75,18 @@ export function useAppConfig() {
         setAgentSettings({});
     }
 
-    const resetAppConfig = () => {
+    const resetAppConfig = (clearHistory = true) => {
         setAsrEnable(true);
         setTtsEnable(true);
         setAgentEnable(true);
         resetAppEngine();
-        clearChatRecord();
+        if (clearHistory) clearChatRecord();
         setBackground(null);
-        setCharacter(null);
+        avatar?.selectCharacter('live2d', AVATARS.live2d.defaultCharacter);
         setSound(true);
         setShowThink(true);
         setCurrentTheme(CONSTANTS.SENTIO_THENE_DEFAULT);
-        setCurrentLipFactor(CONSTANTS.SENTIO_LIPFACTOR_DEFAULT);
+        setLipFactor(CONSTANTS.SENTIO_LIPFACTOR_DEFAULT);
         setChatMode(CONSTANTS.SENTIO_CHATMODE_DEFULT);
     }
 
@@ -126,17 +102,14 @@ export function useAppConfig() {
             config.agent && setAgentEngine(config.agent.name);
             config.agent && setAgentSettings(config.agent.config);
             setBackground(config.background);
-            setCurrentCharacter(config.character);
             setTheme(config.type);
             setSound(config.ext.sound);
             setShowThink(config.ext.showThink);
-            setCurrentLipFactor(config.ext.lip_factor);
+            setLipFactor(config.ext.lip_factor);
             setChatMode(config.ext.chat_mode);
-            Live2dManager.getInstance().setLipFactor(config.ext.lip_factor);
         } else {
             // 新应用使用默认值
-            resetAppConfig();
-            setCurrentCharacter(null);
+            resetAppConfig(false);
         }
         
     }

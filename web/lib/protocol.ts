@@ -63,6 +63,7 @@ export enum STREAMING_EVENT_TYPE {
     "THINK" = "THINK",
     "TEXT" = "TEXT",
     "TASK" = "TASK",
+    "ACTION" = "ACTION",
     "DONE" = "DONE",
     "ERROR" = "ERROR"
 }
@@ -123,10 +124,17 @@ export interface ResourceDesc extends ResourceModel{
     create_time: string;
 }
 
+export interface ChatAction {
+    actionId: string;
+    label: string;
+    url: string;
+}
+
 export interface ChatMessage {
     role: CHAT_ROLE;
     think: string;
     content: string;
+    actions?: ChatAction[];
 }
 
 export interface EngineDesc {
@@ -164,6 +172,8 @@ export interface EventResponse {
     data: string;
 }
 
+export type AvatarImplementation = 'live2d' | 'webgl';
+
 export interface AppConfig {
     asr_enable: boolean;
     tts_enable: boolean;
@@ -172,13 +182,14 @@ export interface AppConfig {
     llm: EngineConfig | null;
     agent: EngineConfig;
     background: ResourceModel | null;
-    character: ResourceModel;
+    character: ResourceModel | null;
     type: APP_TYPE;
     ext: {
         sound: boolean;
         showThink: boolean;
         lip_factor: number;
         chat_mode: CHAT_MODE;
+        avatar_implementation?: string;
     };
 }
 

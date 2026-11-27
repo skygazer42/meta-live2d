@@ -15,7 +15,7 @@ function FreedomChatBot() {
     const { infer_type } = useSentioAsrStore();
 
     return (
-        <div className="flex flex-col full-height-minus-64px pb-6 md:px-6 gap-6 justify-between items-center z-10">
+        <div className="pointer-events-none flex flex-col full-height-minus-64px pb-6 md:px-6 gap-6 justify-between items-center z-10 [&>*]:pointer-events-auto">
             <ChatRecord />
             {chatMode == CHAT_MODE.IMMSERSIVE ? (infer_type == IFER_TYPE.NORMAL ? <ChatVadInput/> : <ChatStreamInput />) : <ChatInput />}
         </div>

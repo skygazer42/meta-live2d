@@ -19,7 +19,6 @@ export class LAppGlManager {
 
     if (!this._gl) {
       // gl初期化失敗
-      alert('Cannot initialize WebGL. This browser does not support.');
       this._gl = null;
       // document.body.innerHTML =
       //   'This browser does not support the <code>&lt;canvas&gt;</code> element.';
@@ -31,7 +30,9 @@ export class LAppGlManager {
   /**
    * 解放する。
    */
-  public release(): void {}
+  public release(): void {
+    this._gl = null;
+  }
 
   public getGl(): WebGLRenderingContext | WebGL2RenderingContext {
     return this._gl;
