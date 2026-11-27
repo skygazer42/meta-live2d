@@ -5,6 +5,7 @@ FROM registry.cn-hangzhou.aliyuncs.com/meta-live2d/node:alpine3.19
 # 添加代码
 ADD web/ /workspace
 WORKDIR /workspace
+ENV SENTIO_WIDGET_BACKEND_URL=http://adh-api:8880
 
 # npm换源
 RUN npm config set registry https://registry.npmmirror.com

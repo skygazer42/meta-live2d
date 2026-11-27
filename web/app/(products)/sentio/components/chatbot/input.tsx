@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useRef, useEffect, useCallback, memo } from 'react';
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore, memo } from 'react';
 import { StopCircleIcon, MicrophoneIcon, PaperAirplaneIcon } from '@heroicons/react/24/solid';
 import { useSentioAsrStore, useChatRecordStore, useSentioVisionStore } from '@/lib/store/sentio';
-import { Input, Button, Spinner, addToast, Tooltip } from '@heroui/react';
+import { Input, Button, Spinner, addToast } from '@heroui/react';
 import { CHAT_ROLE } from '@/lib/protocol';
 import { api_asr_infer_file } from '@/lib/api/server';
 import { createASRWebsocketClient, WS_RECV_ACTION_TYPE, WS_SEND_ACTION_TYPE } from '@/lib/api/websocket';
@@ -11,10 +11,12 @@ import { useTranslations } from 'next-intl';
 import { convertToMp3, convertFloat32ArrayToMp3, AudioRecoder } from '@/lib/utils/audio';
 import Recorder from 'js-audio-recorder';
 import { useMicVAD } from "@ricky0123/vad-react"
-import { useChatWithAgent, useAudioTimer } from '../../hooks/chat';
+import { useChatWithAgent, useAudioTimer, type ChatTransport } from '../../hooks/chat';
 import { getSrcPath } from '@/lib/path';
 import clsx from 'clsx';
 import { useVisionDetection } from '../../hooks/vision';
+import { useSentioSpeech } from '../../speech';
+import { SENTIO_RECODER_MAX_TIME } from '@/lib/constants';
 
 // 统一常量定义
 const FRAME_MS = 20;            // VAD 帧长
@@ -29,147 +31,171 @@ const STREAM_CHUNK_MS = 40;    // 流式分片大小（40ms）
 const VAD_ENERGY_THRESH = 0.008;  // 能量阈值
 const VAD_OFF_WINDOW = 700;      // VAD结束防抖窗口
 
-let micRecoder: Recorder | null = null;
+interface InputProps {
+    postProcess?: (conversationId: string, messageId: string, think: string, content: string) => void;
+    active?: boolean;
+    project?: {
+        asrEnabled: boolean;
+        transport: ChatTransport & { transcribe: (recording: Blob, signal: AbortSignal) => Promise<string> };
+    };
+}
 
-export const ChatInput = memo(function ChatInput({
-    postProcess
-}: {
-    postProcess?: (conversation_id: string, message_id: string, think: string, content: string) => void
-}) {
+export const ChatInput = memo(function ChatInput({ postProcess, active = true, project }: InputProps) {
     const t = useTranslations('Products.sentio');
     const [message, setMessage] = useState("");
-    const [startMicRecord, setStartMicRecord] = useState(false);
-    const [startAsrConvert, setStartAsrConvert] = useState(false);
-    const { enable: enableASR, engine: asrEngine, settings: asrSettings } = useSentioAsrStore();
-    const { chat, abort, chatting } = useChatWithAgent();
+    const [micState, setMicState] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
+    const { enable, engine: asrEngine, settings: asrSettings } = useSentioAsrStore();
+    const enableASR = project ? project.asrEnabled : enable;
+    const { chat, abort, chatting } = useChatWithAgent(project?.transport);
+    const player = useSentioSpeech();
+    const playback = useSyncExternalStore(player.subscribe, player.getStatus, player.getStatus);
     const { startAudioTimer, stopAudioTimer } = useAudioTimer();
+    const recording = useRef<{ device: Recorder; started: boolean; timer?: number }>();
+    const transcription = useRef<AbortController>();
 
-    const handleStartRecord = useCallback(() => {
-        abort();
-        if (micRecoder == null) {
-            micRecoder = new Recorder({
-                sampleBits: 16,
-                sampleRate: 16000,
-                numChannels: 1,
-                compiling: false,
-            })
+    const cancelMic = useCallback(() => {
+        const current = recording.current;
+        recording.current = undefined;
+        window.clearTimeout(current?.timer);
+        if (current?.started) {
+            current.device.stop();
+            void current.device.destroy();
         }
-        micRecoder.start().then(
-            () => {
-                startAudioTimer();
-                setStartMicRecord(true);
-            }, () => {
-                addToast({
-                    title: t('micOpenError'),
-                    variant: "flat",
-                    color: "danger"
-                })
-            }
-        )
-    }, [abort, startAudioTimer, t])
-
-    const handleStopRecord = useCallback(async () => {
-        micRecoder.stop();
-        setStartMicRecord(false);
-        if (!stopAudioTimer()) return;
-        setMessage(t('speech2text'));
-        setStartAsrConvert(true);
-        const mp3Blob = convertToMp3(micRecoder);
-        let asrResult = "";
-        asrResult = await api_asr_infer_file(asrEngine, asrSettings, mp3Blob);
-        if (asrResult.length > 0) {
-            setMessage(asrResult);
-        } else {
-            setMessage("");
-        }
-        setStartAsrConvert(false);
-    }, [asrEngine, asrSettings, stopAudioTimer, t])
-
-    const onFileClick = () => {
-        // TODO: open file dialog
-    }
-
-    const onSendClick = () => {
-        if (message == "") return;
-        chat(message, postProcess);
-        setMessage("");
-    }
-
-    const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Enter") {
-            onSendClick();
-        }
-    }
+        transcription.current?.abort();
+        transcription.current = undefined;
+    }, []);
 
     useEffect(() => {
-        const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "m" && e.ctrlKey) {
-                if (startMicRecord) {
-                    handleStopRecord();
-                } else {
-                    handleStartRecord();
-                }
+        if (!active) {
+            cancelMic();
+            setMicState('idle');
+        }
+        return cancelMic;
+    }, [active, cancelMic]);
+
+    const handleStartRecord = useCallback(async () => {
+        if (!active || !enableASR || recording.current || transcription.current) return;
+        abort();
+        if (!project || project.transport.speechEnabled) void player.unlock();
+        const device = new Recorder({ sampleBits: 16, sampleRate: 16000, numChannels: 1, compiling: false });
+        const current: NonNullable<typeof recording.current> = { device, started: false };
+        recording.current = current;
+        setMicState('starting');
+        try {
+            await device.start();
+            if (recording.current !== current) {
+                device.stop();
+                void device.destroy();
+                return;
+            }
+            current.started = true;
+            startAudioTimer();
+            setMicState('recording');
+            current.timer = window.setTimeout(() => {
+                cancelMic();
+                setMicState('idle');
+                addToast({ title: t('recordingLimit'), color: 'warning' });
+            }, SENTIO_RECODER_MAX_TIME);
+        } catch {
+            void device.destroy();
+            if (recording.current === current) {
+                recording.current = undefined;
+                setMicState('idle');
+                addToast({ title: t('micOpenError'), color: 'danger' });
             }
         }
-        window.addEventListener("keydown", handleKeyDown);
-        return () => {
-            window.removeEventListener("keydown", handleKeyDown);
-        }
-    }, [handleStartRecord, handleStopRecord, startMicRecord])
+    }, [abort, active, cancelMic, enableASR, player, project, startAudioTimer, t]);
 
+    const handleStopRecord = useCallback(async () => {
+        const current = recording.current;
+        if (!current?.started) return;
+        recording.current = undefined;
+        window.clearTimeout(current.timer);
+        const { device } = current;
+        const request = new AbortController();
+        transcription.current = request;
+        try {
+            let audio: Blob;
+            try {
+                device.stop();
+                if (!stopAudioTimer()) return;
+                setMicState('transcribing');
+                audio = project ? device.getWAVBlob() : convertToMp3(device);
+            } finally {
+                await device.destroy();
+            }
+            if (request.signal.aborted) return;
+            const result = project
+                ? await project.transport.transcribe(audio, request.signal)
+                : await api_asr_infer_file(asrEngine, asrSettings, audio, undefined, undefined, undefined, request.signal);
+            if (!request.signal.aborted && result) setMessage(result);
+        } catch {
+            if (!request.signal.aborted) addToast({ title: t('transcriptionError'), color: 'danger' });
+        } finally {
+            if (transcription.current === request) {
+                transcription.current = undefined;
+                setMicState('idle');
+            }
+        }
+    }, [asrEngine, asrSettings, project, stopAudioTimer, t]);
+
+    useEffect(() => {
+        if (!active || !enableASR) return;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key.toLowerCase() !== 'm' || !event.ctrlKey || event.repeat) return;
+            event.preventDefault();
+            if (micState === 'recording') void handleStopRecord();
+            else if (micState === 'idle') void handleStartRecord();
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [active, enableASR, handleStartRecord, handleStopRecord, micState]);
+
+    const recordingNow = micState === 'recording';
+    const micBusy = micState === 'starting' || micState === 'transcribing';
     return (
-        <div className='flex flex-col w-4/5 md:w-2/3 2xl:w-1/2 items-start z-10 gap-2'>
-            <div className='flex w-full items-center z-10'>
-                <Input
-                    className='opacity-90'
-                    startContent={
-                        <button
-                            type="button"
-                            disabled={!enableASR}
-                            aria-label="toggle password visibility"
-                            className={clsx(
-                                "focus:outline-none",
-                                startMicRecord ? "text-red-500" : enableASR ? "hover:text-green-500" : "hover:text-gray-500"
-                            )}
-                        >
-                            {startMicRecord ? (
-                                <StopCircleIcon className='size-6' onClick={handleStopRecord} />
-                            ) : (
-                                startAsrConvert ? (
-                                    <Spinner size="sm" />
-                                ) : (
-                                    <Tooltip className='opacity-90' content="Ctrl + M">
-                                        <MicrophoneIcon className='size-6' onClick={handleStartRecord} />
-                                    </Tooltip>
-                                )
-                            )}
-                        </button>
-                    }
-                    endContent={
-                        chatting ?
-                            <button
-                                type="button"
-                                onClick={abort}
-                                className="focus:outline-none hover:text-red-500"
-                            >
-                                <StopCircleIcon className='size-6' />
-                            </button>
-                            :
-                            <></>
-                    }
-                    type='text'
-                    enterKeyHint='send'
-                    value={message}
-                    onValueChange={setMessage}
-                    onKeyDown={onKeyDown}
-                    disabled={startMicRecord || startAsrConvert}
-                />
-                <Button className='opacity-90' isIconOnly color="primary" onPress={onSendClick}>
-                    <PaperAirplaneIcon className='size-6' />
-                </Button>
-            </div>
-        </div>
-    )
+        <form
+            className={clsx('flex items-center gap-2', project ? 'shrink-0 px-3 pb-3' : 'z-10 w-4/5 md:w-2/3 2xl:w-1/2')}
+            onSubmit={event => {
+                event.preventDefault();
+                if (!active || !message.trim() || micState !== 'idle') return;
+                chat(message.trim(), postProcess);
+                setMessage("");
+            }}>
+            <Input
+                className="min-w-0 opacity-90"
+                startContent={enableASR && (
+                    <button
+                        type="button"
+                        disabled={!active || micBusy}
+                        aria-label={t(recordingNow ? 'stopRecording' : 'startRecording')}
+                        className={clsx('rounded focus-visible:outline focus-visible:outline-primary', recordingNow && 'text-danger')}
+                        onClick={() => recordingNow ? void handleStopRecord() : void handleStartRecord()}>
+                        {micBusy ? <Spinner size="sm" /> : recordingNow
+                            ? <StopCircleIcon className="size-5" aria-hidden="true" />
+                            : <MicrophoneIcon className="size-5" aria-hidden="true" />}
+                    </button>
+                )}
+                endContent={(chatting || playback === 'playing' || playback === 'blocked') && (
+                    <button type="button" onClick={abort} aria-label={t('stopReply')} className="rounded text-danger">
+                        <StopCircleIcon className="size-5" aria-hidden="true" />
+                    </button>
+                )}
+                type="text"
+                aria-label={t('chatMessage')}
+                placeholder={t(micState === 'transcribing' ? 'speech2text' : 'chatMessage')}
+                enterKeyHint="send"
+                maxLength={project ? 4000 : undefined}
+                value={message}
+                onValueChange={setMessage}
+                disabled={!active || micState !== 'idle'}
+            />
+            <Button className="opacity-90" isIconOnly type="submit" color="primary" aria-label={t('sendMessage')}
+                isDisabled={!active || !message.trim() || micState !== 'idle'}>
+                <PaperAirplaneIcon className="size-5" aria-hidden="true" />
+            </Button>
+        </form>
+    );
 });
 
 const convertFloat32ToAnalyseData = (float32Data: Float32Array) => {
@@ -201,6 +227,28 @@ type PcmFrame = {
     ts: number;           // 时间戳
     data: Float32Array;   // 音频数据
 };
+
+function useImmersiveTranscription(engine: string, settings: object, chat: (text: string) => void) {
+    const t = useTranslations('Products.sentio');
+    const recognition = useRef<AbortController>();
+    useEffect(() => {
+        const session = new AbortController();
+        recognition.current = session;
+        return () => session.abort();
+    }, [engine, settings]);
+
+    return async (audio: Float32Array) => {
+        const signal = recognition.current?.signal;
+        if (!signal || signal.aborted) return;
+        try {
+            const recording = convertFloat32ArrayToMp3(audio);
+            const text = await api_asr_infer_file(engine, settings, recording, undefined, undefined, undefined, signal);
+            if (!signal.aborted && text?.trim()) chat(text);
+        } catch {
+            if (!signal.aborted) addToast({ title: t('transcriptionError'), color: 'danger' });
+        }
+    };
+}
 
 // ChatVadInput 组件 - 支持唇动开关
 export const ChatVadInput = memo(function ChatVadInput() {
@@ -293,27 +341,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
         }
     }
 
-    // 处理语音结束
-    const handleSpeechEnd = async (audio: Float32Array) => {
-        try {
-            console.log('[ChatVadInput] Converting audio to MP3, length:', audio.length);
-            const mp3Blob = convertFloat32ArrayToMp3(audio);
-            console.log('[ChatVadInput] Calling ASR API with engine:', asrEngine);
-            let asrResult = ""
-            asrResult = await api_asr_infer_file(asrEngine, asrSettings, mp3Blob);
-            console.log('[ChatVadInput] ASR result:', asrResult);
-            if (asrResult.length > 0) {
-                chat(asrResult);
-            }
-        } catch (error: any) {
-            console.error('[ChatVadInput] ASR processing failed:', error);
-            addToast({
-                title: error.message || 'ASR处理失败',
-                variant: "flat",
-                color: "danger"
-            });
-        }
-    }
+    const handleSpeechEnd = useImmersiveTranscription(asrEngine, asrSettings, chat);
 
     const vad = useMicVAD({
         baseAssetPath: getSrcPath("vad/"),
@@ -576,15 +604,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
         audioBufferRef.current = [];
     }, []);
 
-    async function handleSpeechEndFile(audio: Float32Array) {
-        try {
-            const mp3Blob = convertFloat32ArrayToMp3(audio);
-            const text = await api_asr_infer_file(engine, settings, mp3Blob);
-            if (text && text.length > 0) chat(text);
-        } catch (e: any) {
-            addToast({ title: e.message || String(e), variant: 'flat', color: 'danger' });
-        }
-    }
+    const handleSpeechEndFile = useImmersiveTranscription(engine, settings, chat);
 
     const runtimeRef = useRef({
         chat,
@@ -726,6 +746,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
     }, []);
 
     useEffect(() => {
+        let disposed = false;
         const initCanvas = () => {
             const dpr = window.devicePixelRatio || 1
             const canvas = document.getElementById('voice-input') as HTMLCanvasElement
@@ -787,6 +808,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
             engine: engine,
             config: settings,
             onMessage: (action: string, data: Uint8Array) => {
+                if (disposed) return;
                 const runtime = runtimeRef.current;
                 const recvAction = action as WS_RECV_ACTION_TYPE;
                 const recvData = new TextDecoder('utf-8').decode(data).trim();
@@ -862,6 +884,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                 }
             },
             onError: (error: Error) => {
+                if (disposed) return;
                 console.error('[ASR WS] Connection error:', error);
                 addToast({
                     title: error.message,
@@ -987,9 +1010,15 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
         initCanvas();
         drawId.current = requestAnimationFrame(drawCanvas);
         asrWsClient.connect();
-        audioRecoder.start();
+        void audioRecoder.start().then(() => {
+            if (disposed) audioRecoder.stop();
+        }).catch(() => {
+            audioRecoder.stop();
+            if (!disposed) addToast({ title: t('micOpenError'), color: 'danger' });
+        });
 
         return () => {
+            disposed = true;
             audioRecoder.stop();
             asrWsClient.disconnect();
             !!drawId.current && cancelAnimationFrame(drawId.current);
@@ -999,7 +1028,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                 handshakeTimerRef.current = null;
             }
         }
-    }, [RING_N, engine, flushBuffered, settings])
+    }, [RING_N, engine, flushBuffered, settings, t])
 
     return (
         <div className='flex flex-col h-10 w-1/2 md:w-1/3 items-center relative'>

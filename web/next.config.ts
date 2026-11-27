@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
   distDir: './dist',
   // 防止dev模式下模拟立即卸载组件和重新挂载组件的行为
   reactStrictMode: false,
+  async rewrites() {
+    const backend = process.env.SENTIO_WIDGET_BACKEND_URL || 'http://127.0.0.1:8880';
+    return [{
+      source: '/adh/widget/v0/:appId/:operation(config|session|chat|asr|tts)',
+      destination: new URL('/adh/widget/v0/:appId/:operation', backend).href,
+    }];
+  },
 };
 
 // const withMDX = createMDX({

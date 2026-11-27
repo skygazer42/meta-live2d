@@ -44,6 +44,7 @@ class EVENT_TYPE(StrEnum):
     TEXT = 'TEXT'
     THINK = 'THINK'
     TASK = 'TASK'
+    ACTION = 'ACTION'
     DONE = 'DONE'
     ERROR = 'ERROR'
     # 视觉相关事件

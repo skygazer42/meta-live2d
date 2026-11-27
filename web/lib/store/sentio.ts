@@ -1,116 +1,9 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from 'zustand/middleware'
-import { ResourceModel, ChatMessage, CHAT_MODE, APP_TYPE, IFER_TYPE, CHARACTER_TYPE } from '@/lib/protocol';
+import { persist } from 'zustand/middleware'
+import { ResourceModel, CHAT_MODE, APP_TYPE, IFER_TYPE, CHARACTER_TYPE, type AvatarImplementation } from '@/lib/protocol';
 import * as CONSTANTS from '@/lib/constants';
 
-// ==================== 聊天记录 ==================
-interface SentioChatRecordState {
-    activeScope: string,
-    chatRecord: ChatMessage[],
-    chatRecordByScope: Record<string, ChatMessage[]>,
-    setScope: (scope: string) => void,
-    addChatRecord: (message: ChatMessage) => void,
-    getLastRecord: () => ChatMessage | undefined,
-    updateLastRecord: (message: ChatMessage) => void,
-    deleteLastRecord: () => void,
-    clearChatRecord: () => void
-}
-
-const DEFAULT_CHAT_SCOPE = 'default';
-
-function getScopedRecords(state: Partial<SentioChatRecordState>, scope?: string): ChatMessage[] {
-    const activeScope = scope || state.activeScope || DEFAULT_CHAT_SCOPE;
-    return state.chatRecordByScope?.[activeScope] || state.chatRecord || [];
-}
-
-export const useChatRecordStore = create<SentioChatRecordState>()(
-    persist(
-        (set) => ({
-            activeScope: DEFAULT_CHAT_SCOPE,
-            chatRecord: [],
-            chatRecordByScope: {
-                [DEFAULT_CHAT_SCOPE]: []
-            },
-            setScope: (scope: string) => set((state) => {
-                const activeScope = scope || DEFAULT_CHAT_SCOPE;
-                return {
-                    activeScope,
-                    chatRecord: getScopedRecords(state, activeScope),
-                    chatRecordByScope: state.chatRecordByScope || {
-                        [DEFAULT_CHAT_SCOPE]: state.chatRecord || []
-                    }
-                };
-            }),
-            addChatRecord: (message: ChatMessage) => set((state) => {
-                const activeScope = state.activeScope || DEFAULT_CHAT_SCOPE;
-                const nextChatRecord = [...getScopedRecords(state, activeScope), message];
-                return {
-                    chatRecord: nextChatRecord,
-                    chatRecordByScope: {
-                        ...(state.chatRecordByScope || {}),
-                        [activeScope]: nextChatRecord
-                    }
-                };
-            }),
-            getLastRecord: () => { 
-                const state = useChatRecordStore.getState();
-                const chatRecord: ChatMessage[] = getScopedRecords(state);
-                return chatRecord.length > 0 ? chatRecord[chatRecord.length - 1] : undefined; 
-            },
-            updateLastRecord: (message: ChatMessage) => set((state) => {
-                const activeScope = state.activeScope || DEFAULT_CHAT_SCOPE;
-                const nextChatRecord = [...getScopedRecords(state, activeScope).slice(0, -1), message];
-                return {
-                    chatRecord: nextChatRecord,
-                    chatRecordByScope: {
-                        ...(state.chatRecordByScope || {}),
-                        [activeScope]: nextChatRecord
-                    }
-                };
-            }),
-            deleteLastRecord: () => set((state) => {
-                const activeScope = state.activeScope || DEFAULT_CHAT_SCOPE;
-                const nextChatRecord = [...getScopedRecords(state, activeScope).slice(0, -1)];
-                return {
-                    chatRecord: nextChatRecord,
-                    chatRecordByScope: {
-                        ...(state.chatRecordByScope || {}),
-                        [activeScope]: nextChatRecord
-                    }
-                };
-            }),
-            clearChatRecord: () => set((state) => {
-                const activeScope = state.activeScope || DEFAULT_CHAT_SCOPE;
-                return {
-                    chatRecord: [],
-                    chatRecordByScope: {
-                        ...(state.chatRecordByScope || {}),
-                        [activeScope]: []
-                    }
-                };
-            }),
-        }),
-        {
-            name: 'sentio-chat-record-storage',
-            version: 2,
-            migrate: (persistedState: any, version) => {
-                if (!persistedState) return persistedState;
-                if (version >= 2 && persistedState.chatRecordByScope) {
-                    return persistedState;
-                }
-                const legacyChatRecord = Array.isArray(persistedState.chatRecord) ? persistedState.chatRecord : [];
-                return {
-                    ...persistedState,
-                    activeScope: DEFAULT_CHAT_SCOPE,
-                    chatRecord: legacyChatRecord,
-                    chatRecordByScope: {
-                        [DEFAULT_CHAT_SCOPE]: legacyChatRecord
-                    }
-                };
-            }
-        }
-    )
-)
+export { useChatRecordStore } from './chat-record';
 
 // ==================== 基础设置 ==================
 interface SentioBasicState {
@@ -246,18 +139,28 @@ export const useSentioBackgroundStore = create<SentioBackgroundState>()(
 )
 
 // ==================== 人物选择 ==================
+export type AvatarCharacters = Partial<Record<AvatarImplementation, ResourceModel | null>>;
+
 interface SentioCharacterState {
-    character: ResourceModel | null,
-    setCharacter: (character: ResourceModel | null) => void
+    implementation: AvatarImplementation;
+    characters: AvatarCharacters;
+    saveCharacter: (implementation: AvatarImplementation, characters: AvatarCharacters) => void;
 }
 export const useSentioCharacterStore = create<SentioCharacterState>()(
     persist(
         (set) => ({
-            character: null,
-            setCharacter: (by: ResourceModel | null) => set((state) => ({ character: by })),
+            implementation: 'live2d',
+            characters: {},
+            saveCharacter: (implementation, characters) => set({ implementation, characters }),
         }),
         {
             name: 'sentio-character-storage',
+            version: 1,
+            skipHydration: true,
+            migrate: (legacy) => ({
+                implementation: 'live2d',
+                characters: { live2d: (legacy as { character?: ResourceModel | null })?.character },
+            }),
         }
     )
 )
@@ -334,17 +237,6 @@ export const useSentioThemeStore = create<SentioThemeState>()(
 
 
 // ==================== live2d ==================
-interface SentioLive2DState {
-    ready: boolean,
-    setReady: (enable: boolean) => void
-}
-
-export const useSentioLive2DStore = create<SentioLive2DState>()(
-    (set) => ({
-        ready: false,
-        setReady: (ready: boolean) => set((state) => ({ ready: ready })),
-    })
-)
 
 // ==================== 视觉检测 ==================
 interface SentioVisionState {

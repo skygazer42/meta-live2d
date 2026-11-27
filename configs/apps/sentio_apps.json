@@ -73,6 +73,105 @@
       "showThink": true,
       "lip_factor": 5.0,
       "chat_mode": "IMMSERSIVE"
+    },
+    "widget": {
+      "title": "Sentio 挂件示例",
+      "welcome": "可以问我怎么把 Sentio 挂件放到网页右下角。",
+      "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8880", "http://127.0.0.1:8880"],
+      "page_ids": ["embedding"],
+      "knowledge_files": ["knowledge/demo/README.md"],
+      "docs_demo": true,
+      "engines": {
+        "agent": {
+          "name": "OpenAI",
+          "env": {
+            "base_url": "SENTIO_WIDGET_OPENAI_BASE_URL",
+            "api_key": "SENTIO_WIDGET_OPENAI_API_KEY",
+            "model": "SENTIO_WIDGET_OPENAI_MODEL"
+          }
+        },
+        "asr": {
+          "name": "Dify",
+          "env": {
+            "api_server": "SENTIO_WIDGET_ASR_API_SERVER",
+            "api_key": "SENTIO_WIDGET_ASR_API_KEY",
+            "username": "SENTIO_WIDGET_ASR_USERNAME"
+          }
+        },
+        "tts": {
+          "name": "EdgeTTS",
+          "config": { "voice": "zh-CN-YunxiNeural" }
+        }
+      },
+      "actions": {
+        "open_demo_docs": {
+          "type": "link",
+          "label": "打开挂件接入示例",
+          "url": "https://github.com/skygazer42/meta-live2d/tree/1fa208bf420c9c1f6d835bf12c498b0aad71d121/web/examples",
+          "keywords": ["部署", "接入", "示例", "挂件", "文档", "deploy", "embed", "docs"]
+        }
+      }
+    }
+  },
+  "meta-live2d": {
+    "asr_enable": true,
+    "tts_enable": true,
+    "asr": { "name": "default", "type": "ASR", "config": {} },
+    "tts": { "name": "default", "type": "TTS", "config": {} },
+    "llm": { "name": "default", "type": "LLM", "config": {} },
+    "agent": { "name": "default", "type": "AGENT", "config": {} },
+    "background": null,
+    "character": {
+      "resource_id": "lucky-kid",
+      "name": "Lucky Kid",
+      "type": "character",
+      "link": "/sentio/characters/webgl/lucky-kid/preview.png"
+    },
+    "type": "Freedom",
+    "ext": {
+      "sound": true,
+      "showThink": true,
+      "lip_factor": 5.0,
+      "chat_mode": "DIALOGUE",
+      "avatar_implementation": "webgl"
+    },
+    "widget": {
+      "title": "Meta-Live2D 项目助手",
+      "welcome": "可以问我怎么启动和部署 Meta-Live2D。",
+      "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8880", "http://127.0.0.1:8880"],
+      "page_ids": ["deployment"],
+      "knowledge_files": ["knowledge/meta-live2d/README.md", "knowledge/meta-live2d/deploy_instrction.md"],
+      "docs_demo": true,
+      "engines": {
+        "agent": {
+          "name": "OpenAI",
+          "env": {
+            "base_url": "SENTIO_WIDGET_OPENAI_BASE_URL",
+            "api_key": "SENTIO_WIDGET_OPENAI_API_KEY",
+            "model": "SENTIO_WIDGET_OPENAI_MODEL"
+          }
+        },
+        "asr": {
+          "name": "Dify",
+          "env": {
+            "api_server": "SENTIO_WIDGET_ASR_API_SERVER",
+            "api_key": "SENTIO_WIDGET_ASR_API_KEY",
+            "username": "SENTIO_WIDGET_ASR_USERNAME"
+          }
+        },
+        "tts": {
+          "name": "EdgeTTS",
+          "config": { "voice": "zh-CN-XiaoxiaoNeural" }
+        }
+      },
+      "actions": {
+        "open_deploy_docs": {
+          "type": "link",
+          "label": "打开部署文档",
+          "url": "https://github.com/skygazer42/meta-live2d/blob/1fa208bf420c9c1f6d835bf12c498b0aad71d121/docs/deploy_instrction.md",
+          "keywords": ["部署", "docker", "容器", "源码", "上线", "启动", "清单", "文档", "deploy", "checklist", "docs"]
+        }
+      }
     }
   }
 }

@@ -146,14 +146,6 @@ test('server-side app config mapping file exists for embedded apps', () => {
   assert.equal(existsSync(configPath), true);
 });
 
-test('chat record store keeps scoped histories for different embedded apps', () => {
-  const source = read('../lib/store/sentio.ts');
-
-  assert.match(source, /activeScope/);
-  assert.match(source, /chatRecordByScope/);
-  assert.match(source, /setScope:/);
-});
-
 test('agent store no longer uses an empty setter implementation', () => {
   const source = read('../lib/store/sentio.ts');
 
@@ -324,9 +316,9 @@ test('gallery character selection is safe before a stored character is initializ
   const source = read('../app/(products)/sentio/gallery.tsx');
 
   assert.match(source, /const selectedCharacter = characters\[index\]/);
-  assert.match(source, /if\s*\(!selectedCharacter\) return/);
-  assert.match(source, /if\s*\(character\s*&&\s*character\.name == selectedCharacter\.name/);
-  assert.match(source, /setLive2dCharacter\(null\)/);
+  assert.match(source, /if \(selectedCharacter\) avatar\.selectCharacter\(implementation, selectedCharacter\)/);
+  assert.match(source, /avatar\.selectCharacter\(implementation, null\)/);
+  assert.match(source, /avatar\.displayed\?\.implementation === implementation/);
 });
 
 test('registered Live2D character models have loadable runtime assets', () => {
@@ -373,6 +365,7 @@ test('registered Live2D character models have loadable runtime assets', () => {
 
 test('gallery supports browser-side custom Live2D model registration', () => {
   const gallerySource = read('../app/(products)/sentio/gallery.tsx');
+  const catalogSource = read('../app/(products)/sentio/avatars/catalog.ts');
   const storeSource = read('../lib/store/sentio.ts');
 
   assert.match(storeSource, /useSentioCustomLive2DStore/);
@@ -382,8 +375,9 @@ test('gallery supports browser-side custom Live2D model registration', () => {
 
   assert.match(gallerySource, /CustomLive2DConfigPanel/);
   assert.match(gallerySource, /buildCustomLive2DResource/);
-  assert.match(gallerySource, /SENTIO_CHARACTER_CUSTOM_PATH/);
-  assert.match(gallerySource, /\$\{modelPath\}\/\$\{modelName\}\/\$\{modelName\}\.png/);
+  assert.match(gallerySource, /getLive2dCharacterPath\(subType, modelName\)/);
+  assert.match(catalogSource, /SENTIO_CHARACTER_CUSTOM_PATH/);
+  assert.match(catalogSource, /\$\{path\}\/\$\{modelName\}\/\$\{modelName\}\.png/);
   assert.match(gallerySource, /customLive2DModels/);
   assert.match(gallerySource, /addCustomLive2DModel/);
   assert.match(gallerySource, /removeCustomLive2DModel/);

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sentio 项目助手演示</title>
+  <style>
+    :root { color-scheme: light; font-family: Inter, "Microsoft YaHei", system-ui, sans-serif; color: #242d27; background: #f6f7f2; }
+    body { margin: 0; }
+    main { max-width: 720px; padding: clamp(32px, 8vw, 80px) 24px 168px; margin-inline: auto; }
+    h1 { font-size: clamp(32px, 6vw, 52px); letter-spacing: -.035em; margin: .25em 0; }
+    p { color: #4e5a50; line-height: 1.7; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 24px; }
+    nav a { padding: 9px 16px; border: 1px solid #b2bcb3; border-radius: 8px; color: inherit; text-decoration: none; }
+    nav a[aria-current="page"] { background: #214f40; border-color: #214f40; color: #fff; }
+    nav a:focus-visible { outline: 2px solid #2a8062; outline-offset: 3px; }
+    article { padding: 20px; border: 1px solid #d6ded5; border-radius: 12px; background: #fff; }
+    h2 { margin-top: 0; }
+    article p:last-child { margin-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sentio 项目助手</h1>
+    <p>选一个项目，然后打开右下角的角色开始对话。</p>
+    <nav aria-label="示例项目">
+      <a href="?project=meta-live2d" data-project="meta-live2d">Meta-Live2D</a>
+      <a href="?project=demo" data-project="demo">网站挂件</a>
+    </nav>
+    <article>
+      <h2 id="project-title"></h2>
+      <p id="project-prompt"></p>
+    </article>
+  </main>
+  <script>
+    const projects = {
+      'meta-live2d': { pageId: 'deployment', title: 'Meta-Live2D', prompt: '告诉助手你准备使用 Docker，再问它部署步骤和上线检查清单。' },
+      demo: { pageId: 'embedding', title: '网站挂件', prompt: '问助手如何将 Sentio 放到网站右下角。' },
+    };
+
+    function selectedProject() {
+      const id = new URLSearchParams(location.search).get('project');
+      return Object.hasOwn(projects, id) ? id : 'meta-live2d';
+    }
+
+    function showProject(appId) {
+      const project = projects[appId];
+      document.getElementById('project-title').textContent = project.title;
+      document.getElementById('project-prompt').textContent = project.prompt;
+      for (const link of document.querySelectorAll('[data-project]')) {
+        if (link.dataset.project === appId) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+      window.SentioWidget?.setContext({ appId, pageId: project.pageId });
+    }
+
+    const appId = selectedProject();
+    window.sentioConfig = { baseUrl: location.origin, appId, pageId: projects[appId].pageId, displayMode: 'avatar' };
+    showProject(appId);
+    document.querySelector('nav').addEventListener('click', event => {
+      const link = event.target.closest('a[data-project]');
+      if (!link || !window.SentioWidget || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      history.pushState(null, '', link.href);
+      showProject(link.dataset.project);
+    });
+    window.addEventListener('popstate', () => showProject(selectedProject()));
+  </script>
+  <script src="/embed.js" defer></script>
+</body>
+</html>

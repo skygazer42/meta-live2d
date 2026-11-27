@@ -12,6 +12,7 @@ from digitalHuman.server.api.tts.tts_api_v0 import router as ttsRouter
 from digitalHuman.server.api.llm.llm_api_v0 import router as llmRouter
 from digitalHuman.server.api.agent.agent_api_v0 import router as agentRouter
 from digitalHuman.server.api.vision.vision_api_v0 import router as visionRouter
+from digitalHuman.server.api.widget.widget_api_v0 import router as widgetRouter
 from digitalHuman.utils import config
 
 
@@ -48,3 +49,4 @@ app.include_router(ttsRouter, prefix=GLOABLE_PREFIX, tags=["TTS"])        # 语�
 app.include_router(llmRouter, prefix=GLOABLE_PREFIX, tags=["LLM"])        # 大语言模型
 app.include_router(agentRouter, prefix=GLOABLE_PREFIX, tags=["AGENT"])    # 智能体
 app.include_router(visionRouter, prefix=GLOABLE_PREFIX, tags=["VISION"])  # 视觉处理
+app.include_router(widgetRouter, prefix=GLOABLE_PREFIX, tags=["WIDGET"])

@@ -3,7 +3,8 @@ services:
   adh-nginx:
     image: registry.cn-hangzhou.aliyuncs.com/meta-live2d/nginx:latest
     ports:
-      - "8880:80"
+      - "127.0.0.1:8880:80"
+      - "127.0.0.1:8081:8081"
       # - "8443:443"
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
@@ -28,6 +29,13 @@ services:
       dockerfile: docker/adhServer.Dockerfile
     image: "adh-server:v3.0.0"
     restart: always
+    environment:
+      - SENTIO_WIDGET_OPENAI_BASE_URL
+      - SENTIO_WIDGET_OPENAI_API_KEY
+      - SENTIO_WIDGET_OPENAI_MODEL
+      - SENTIO_WIDGET_ASR_API_SERVER
+      - SENTIO_WIDGET_ASR_API_KEY
+      - SENTIO_WIDGET_ASR_USERNAME
     networks:
       - shared_network
       - default

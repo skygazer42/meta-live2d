@@ -1,10 +1,8 @@
 import clsx from 'clsx';
 import {Inter} from 'next/font/google';
-import Script from 'next/script';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import {Providers} from "./providers";
-import { getSrcPath } from '@/lib/path';
 import type { Metadata } from 'next';
 import "@/styles/globals.css";
 // export const dynamic = 'error'
@@ -28,9 +26,6 @@ export default async function RootLayout({
 
   return (
     <html lang={locale} className='dark'>
-      <head>
-        <Script src={getSrcPath('sentio/core/live2dcubismcore.min.js')} strategy="beforeInteractive" />
-      </head>
       <body className={clsx(inter.className)}>
         <NextIntlClientProvider messages={messages}>
           <Providers>

@@ -9,10 +9,8 @@ import { CubismMatrix44 } from '@framework/math/cubismmatrix44';
 import { CubismViewMatrix } from '@framework/math/cubismviewmatrix';
 
 import * as LAppDefine from './lappdefine';
-import { LAppDelegate } from './lappdelegate';
 import { LAppPal } from './lapppal';
 import { LAppSprite } from './lappsprite';
-import { TextureInfo } from './lapptexturemanager';
 import { TouchManager } from './touchmanager';
 import { LAppSubdelegate } from './lappsubdelegate';
 
@@ -91,7 +89,7 @@ export class LAppView {
     // this._back.release();
     // this._back = null;
 
-    this._subdelegate.getGlManager().getGl().deleteProgram(this._programId);
+    this._subdelegate?.getGlManager().getGl().deleteProgram(this._programId);
     this._programId = null;
   }
 
