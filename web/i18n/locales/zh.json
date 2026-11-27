@@ -99,8 +99,7 @@
         "unavailable": "项目助手暂时不可用。",
         "retry": "重试",
         "open": "打开{title}",
-        "collapse": "收起助手",
-        "launcher": "项目助手"
+        "collapse": "收起助手"
       },
       "avatar": {
         "implementation": "数字人实现",

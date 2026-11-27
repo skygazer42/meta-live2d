@@ -115,7 +115,7 @@ function WidgetPanel({ appId, hostOrigin, config, open, getPageId, toggle }: {
                 }
             }}>
             <div className={open ? 'flex min-h-24 shrink-0 items-center gap-3 border-b border-default-200 bg-content2 px-4' : 'absolute inset-0'}>
-                <div className={open ? 'relative size-[76px] shrink-0' : 'absolute inset-x-0 bottom-5 top-0'}>
+                <div className={open ? 'relative size-[76px] shrink-0' : 'absolute inset-0'}>
                     <CharacterStage
                         implementation={config.ext.avatar_implementation ?? 'live2d'}
                         character={config.character}
@@ -136,10 +136,8 @@ function WidgetPanel({ appId, hostOrigin, config, open, getPageId, toggle }: {
                 )}
                 {!open && (
                     <button ref={launcher} type="button" aria-label={t('open', { title: config.widget.title })}
-                        className="absolute inset-0 flex items-end justify-center rounded-2xl pb-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                        onClick={() => { focused.current = true; toggle(true); }}>
-                        <span className="rounded-full bg-content1 px-3 py-1 text-xs font-semibold text-foreground shadow">{t('launcher')}</span>
-                    </button>
+                        className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                        onClick={() => { focused.current = true; toggle(true); }} />
                 )}
             </div>
             <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'hidden'} aria-label={config.widget.title}>

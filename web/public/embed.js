@@ -74,7 +74,7 @@
       frame.title = "Sentio 项目助手";
       frame.allow = "microphone " + base.origin + "; autoplay " + base.origin;
       frame.referrerPolicy = "strict-origin-when-cross-origin";
-      frame.style.cssText = "display:block;border:0;background:transparent;border-radius:20px";
+      frame.style.cssText = "display:block;border:0;background:transparent;border-radius:20px;color-scheme:only light";
       const url = new URL(base.pathname.replace(/\/$/, "") + "/sentio/" + encodeURIComponent(next.appId), base.origin);
       url.searchParams.set("presentation", "widget");
       url.searchParams.set("hostOrigin", window.location.origin);

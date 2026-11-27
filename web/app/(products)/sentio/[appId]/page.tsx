@@ -21,7 +21,11 @@ export default async function Page({
                 return <p role="alert">Invalid project assistant host.</p>;
             }
         }
-        return <ProjectWidget key={appId} appId={appId} hostOrigin={origin} />;
+        return (
+            <div data-sentio-widget>
+                <ProjectWidget key={appId} appId={appId} hostOrigin={origin} />
+            </div>
+        );
     }
 
     return (
