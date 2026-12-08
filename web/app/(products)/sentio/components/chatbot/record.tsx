@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useEffect, memo } from 'react';
-import { UserIcon, SunIcon } from '@heroicons/react/24/solid';
+import { UserIcon, SparklesIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { useChatRecordStore, useSentioBasicStore } from '@/lib/store/sentio';
 import { CHAT_ROLE, ChatMessage } from '@/lib/protocol';
 import { Card, CardBody, Spinner } from '@heroui/react';
@@ -13,35 +13,24 @@ import clsx from 'clsx';
 const ChatThink = memo(function ChatThink({message, thinking}: {message: string, thinking: boolean}) {
     const t = useTranslations('Products.sentio');
     const { showThink } = useSentioBasicStore();
-    const ThinkMessage = () => {
-        return (
-            <div className='flex flex-col gap-1'>
-                <p className='text-2xl'>🤔</p>
-                <Markdown
-                    className='text-gray-400 text-sm border-l-2 px-2 border-gray-400'
-                    remarkPlugins={[remarkGfm]}
-                >
-                    {message.replace(/\\n/g, "  \n")}
-                </Markdown>
-            </div>
-        )
-    }
-    const thinkingContent = thinking ? (
-        <div className='flex flex-row gap-1 items-center overflow-hidden'>
-            <p className='text-2xl'>🤔</p>
-            <p>{t('thinking')}</p>
-            <Spinner color='warning' variant="dots" />
-        </div>
+    if (!showThink) return thinking ? (
+        <div className="sentio-thinking" role="status"><Spinner color="primary" size="sm" /><span>{t('thinking')}</span></div>
     ) : null;
 
     return (
-        showThink ? <ThinkMessage /> : thinkingContent
+        <details className="sentio-thought" open={thinking}>
+            <summary><SparklesIcon className="size-4" aria-hidden="true" /><span>{t(thinking ? 'thinking' : 'studio.thoughtProcess')}</span><ChevronDownIcon className="sentio-thought-chevron size-3.5" aria-hidden="true" /></summary>
+            <Markdown className="sentio-prose sentio-thought-prose" remarkPlugins={[remarkGfm]}>
+                {message.replace(/\\n/g, "  \n")}
+            </Markdown>
+        </details>
     )
 });
 
 ChatThink.displayName = 'ChatThink';
 
 export const ChatRecord = ({ className }: { className?: string }) => {
+    const t = useTranslations('Products.sentio');
     const chatbotRef = useRef<HTMLDivElement>(null);
     const chatRecord = useChatRecordStore(state => state.chatRecord);
     useEffect(() => {
@@ -50,36 +39,38 @@ export const ChatRecord = ({ className }: { className?: string }) => {
     }, [chatRecord]);
 
     return (
-        <div className={clsx('flex flex-col w-full space-y-4 p-3 overflow-y-auto no-scrollbar z-10', className)} ref={chatbotRef}>
+        <div className={clsx('sentio-records flex flex-col w-full space-y-4 p-3 overflow-y-auto z-10', className)} ref={chatbotRef} role="log" aria-label={t('studio.conversation')} aria-live="polite">
             {
                 chatRecord.map((message: ChatMessage, index: number) => (
                     <div key={index}>
                         <div className={clsx(
-                            "flex gap-2 items-start",
+                            "sentio-message-row flex flex-col gap-2 items-start",
                             message.role == CHAT_ROLE.HUMAN ? "justify-end" : ""
                         )}>
                             <div className={clsx(
-                                "min-w-8",
-                                message.role == CHAT_ROLE.HUMAN ? "text-gray-400 order-2" : "text-yellow-400 order-1"
+                                "sentio-message-author flex items-center gap-2",
+                                message.role == CHAT_ROLE.HUMAN ? "self-end" : ""
                             )}>
-                                {message.role == CHAT_ROLE.HUMAN ? <UserIcon className='size-6' /> : <SunIcon className='size-6' />}
+                                {message.role == CHAT_ROLE.HUMAN ? <UserIcon className='size-3.5' aria-hidden="true" /> : <SparklesIcon className='size-3.5 text-primary' aria-hidden="true" />}
+                                <span>{message.role == CHAT_ROLE.HUMAN ? t('studio.you') : t('enTitle')}</span>
                             </div>
                             <Card className={clsx(
-                                "max-w-md opacity-80",
-                                message.role == CHAT_ROLE.HUMAN ? "order-1" : "order-2"
+                                "sentio-message max-w-full",
+                                message.role == CHAT_ROLE.HUMAN ? "sentio-message-human self-end" : ""
                                 )}
+                                shadow="none"
                             >
-                                <CardBody className='flex flex-col gap-2'>
+                                <CardBody className='flex flex-col gap-3 px-4 py-3'>
                                     {/* 思考内容展示 */
                                         message.role == CHAT_ROLE.AI &&
                                         message.think && <ChatThink message={message.think} thinking={message.content.length == 0 && index == chatRecord.length - 1}/>
                                     }
                                     {/* 回复内容展示 */}
                                     {/*这里将\n替换为 两个空格 + \n 是为了兼容Markdown的语法 */}
-                                    <Markdown remarkPlugins={[remarkGfm]}>{message.content.replace(/\\n/g, "  \n")}</Markdown>
+                                    <Markdown className="sentio-prose" remarkPlugins={[remarkGfm]}>{message.content.replace(/\\n/g, "  \n")}</Markdown>
                                     {message.actions?.map(action => (
                                         <a key={action.actionId} href={action.url} target="_blank" rel="noreferrer"
-                                            className="self-start rounded-lg border border-default-300 px-3 py-2 text-sm font-medium text-primary">
+                                            className="sentio-message-link self-start rounded-lg px-3 py-2 text-sm font-medium">
                                             {action.label}
                                         </a>
                                     ))}

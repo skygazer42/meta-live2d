@@ -2,6 +2,223 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --sentio-canvas: #090b13;
+  --sentio-surface: #121622;
+  --sentio-raised: #1b2030;
+  --sentio-glass: rgba(17, 22, 35, 0.82);
+  --sentio-border: rgba(190, 202, 236, 0.12);
+  --sentio-text: #e9ebf3;
+  --sentio-muted: #a2abc1;
+  --sentio-accent: #efc078;
+  --sentio-indigo: #9faee5;
+  --sentio-radius: 18px;
+  --sentio-transition: 160ms ease;
+}
+
+.sentio-shell {
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--sentio-text);
+  background:
+    radial-gradient(ellipse at 52% 37%, rgba(77, 88, 145, 0.22), transparent 58%),
+    radial-gradient(ellipse at 52% 105%, rgba(183, 132, 64, 0.11), transparent 47%),
+    linear-gradient(145deg, #101522, var(--sentio-canvas) 70%);
+}
+
+.sentio-shell::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 12% 12% 5%;
+  background: radial-gradient(ellipse at 50% 90%, rgba(142, 151, 197, 0.09), transparent 52%);
+}
+
+.sentio-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  gap: 20px;
+  margin: 16px 24px 0;
+  padding: 12px 16px;
+  border: 1px solid var(--sentio-border);
+  border-radius: var(--sentio-radius);
+  background: var(--sentio-glass);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 4px 24px rgba(3, 7, 18, 0.12), inset 0 1px rgba(224, 230, 255, 0.03);
+}
+
+.sentio-identity, .sentio-header-actions { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.sentio-header-actions { flex-shrink: 0; gap: 20px; }
+.sentio-brand { flex-shrink: 0; border-radius: 10px; }
+.sentio-title { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -0.02em; }
+.sentio-studio-label { color: var(--sentio-muted); font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+.sentio-character-status { display: flex; align-items: center; gap: 7px; margin-top: 3px; color: var(--sentio-muted); font-size: 11px; }
+.sentio-character-status > .truncate { max-width: 200px; }
+.sentio-status-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: var(--sentio-indigo); }
+.sentio-status-dot[data-active="true"] { background: var(--sentio-accent); box-shadow: 0 0 8px rgba(239, 192, 120, 0.3); }
+.sentio-mode-switch { flex-shrink: 0; gap: 8px; padding: 0; min-height: 44px; }
+.sentio-mode-track { flex-shrink: 0; margin: 0; width: 48px; height: 28px; background: #2b3246; }
+.sentio-mode-thumb { width: 20px; height: 20px; }
+.sentio-mode-label { color: var(--sentio-muted); font-size: 12px; white-space: nowrap; }
+.sentio-tool-button { min-width: 44px; height: 44px; padding: 0 12px; gap: 8px; border-radius: 11px; color: var(--sentio-muted); font-size: 12px; }
+.sentio-tool-button:hover { color: var(--sentio-text); background: rgba(180, 196, 239, 0.07); }
+.sentio-popover { padding: 6px; border: 1px solid var(--sentio-border); border-radius: 15px; background: #171c2b; color: var(--sentio-text); box-shadow: 0 12px 40px rgba(2, 5, 15, 0.4); }
+
+.sentio-conversation { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 24px; min-height: 0; padding: 20px 24px; }
+.sentio-conversation > .sentio-records { width: min(29%, 380px); align-self: flex-start; pointer-events: auto; min-height: 0; padding: 4px 8px 8px 0; }
+.sentio-records { scrollbar-width: thin; scrollbar-color: #343c50 transparent; }
+.sentio-records:empty { display: none; }
+.sentio-message-row { width: 100%; }
+.sentio-message-author { padding: 0 3px; font-size: 11px; font-weight: 500; color: var(--sentio-muted); }
+.sentio-message { width: fit-content; border: 1px solid var(--sentio-border); border-radius: 4px 16px 16px; background: var(--sentio-glass); color: var(--sentio-text); backdrop-filter: blur(18px); }
+.sentio-message-human { border-radius: 16px 4px 16px 16px; background: rgba(49, 59, 87, 0.72); }
+.sentio-message-link { color: var(--sentio-accent); border: 1px solid rgba(239, 192, 120, 0.25); background: rgba(239, 192, 120, 0.06); transition: background var(--sentio-transition); }
+.sentio-message-link:hover { background: rgba(239, 192, 120, 0.12); }
+.sentio-prose { min-width: 0; overflow-wrap: anywhere; font-size: 13px; line-height: 1.75; }
+.sentio-prose > * + * { margin-top: 0.7em; }
+.sentio-prose h1, .sentio-prose h2, .sentio-prose h3 { font-weight: 600; line-height: 1.4; color: #f4f5fa; }
+.sentio-prose h1 { font-size: 1.25em; }
+.sentio-prose h2 { font-size: 1.15em; }
+.sentio-prose h3 { font-size: 1.05em; }
+.sentio-prose ul, .sentio-prose ol { padding-left: 1.3em; }
+.sentio-prose ul { list-style: disc; }
+.sentio-prose ol { list-style: decimal; }
+.sentio-prose li + li { margin-top: 0.25em; }
+.sentio-prose a { color: var(--sentio-accent); text-decoration: underline; text-underline-offset: 3px; }
+.sentio-prose blockquote { border-left: 2px solid var(--sentio-indigo); padding-left: 12px; color: var(--sentio-muted); }
+.sentio-prose code { border-radius: 4px; padding: 2px 4px; background: rgba(160, 174, 221, 0.1); font-size: 0.9em; }
+.sentio-prose pre { overflow-x: auto; max-width: 100%; padding: 12px; border-radius: 10px; background: #0a0e18; }
+.sentio-prose pre code { padding: 0; background: transparent; }
+.sentio-prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; }
+.sentio-prose th, .sentio-prose td { border: 1px solid var(--sentio-border); padding: 6px 9px; text-align: left; }
+.sentio-prose img { max-width: 100%; border-radius: 8px; }
+.sentio-prose hr { border-color: var(--sentio-border); }
+.sentio-thinking { display: flex; align-items: center; gap: 10px; color: var(--sentio-muted); font-size: 12px; }
+.sentio-thought { color: var(--sentio-muted); font-size: 12px; }
+.sentio-thought summary { display: flex; align-items: center; gap: 7px; cursor: pointer; list-style: none; }
+.sentio-thought summary::-webkit-details-marker { display: none; }
+.sentio-thought-chevron { margin-left: auto; transition: transform var(--sentio-transition); }
+.sentio-thought[open] .sentio-thought-chevron { transform: rotate(180deg); }
+.sentio-thought-prose { margin-top: 10px; border-left: 1px solid var(--sentio-border); padding-left: 10px; font-size: 12px; }
+
+.sentio-composer-dock { display: flex; flex-direction: column; align-items: center; width: min(100%, 760px); flex-shrink: 0; gap: 10px; margin-top: auto; }
+.sentio-composer { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 7px; border: 1px solid rgba(190, 202, 236, 0.18); border-radius: var(--sentio-radius); color: var(--sentio-text); background: rgba(25, 30, 45, 0.9); box-shadow: 0 8px 32px rgba(3, 7, 18, 0.2), inset 0 1px rgba(224, 230, 255, 0.04); backdrop-filter: blur(24px); transition: border-color var(--sentio-transition), box-shadow var(--sentio-transition); }
+.sentio-main-composer { width: 100%; }
+.sentio-composer:focus-within { border-color: rgba(239, 192, 120, 0.65); box-shadow: 0 0 0 3px rgba(239, 192, 120, 0.08), 0 8px 32px rgba(3, 7, 18, 0.2); }
+.sentio-composer-field { height: 44px; min-height: 44px; padding: 0 8px; border-radius: 0; background: transparent; box-shadow: none; }
+.sentio-composer-inner { display: flex; align-items: center; height: 100%; }
+.sentio-composer-input { width: 100%; font-size: 14px; line-height: 24px; color: var(--sentio-text); }
+.sentio-composer-input::placeholder { color: #a2abc1; }
+.sentio-composer-action, .sentio-send-button { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; min-width: 44px; flex-shrink: 0; border-radius: 12px; padding: 0; transition: color var(--sentio-transition), background var(--sentio-transition); }
+.sentio-composer-action { color: var(--sentio-muted); }
+.sentio-composer-action:hover { color: var(--sentio-text); background: rgba(180, 196, 239, 0.08); }
+.sentio-composer-action:disabled { opacity: 0.45; cursor: not-allowed; }
+.sentio-recording, .sentio-stop { color: #ff9da8; }
+.sentio-send-button { background: var(--sentio-accent); color: #21180c; }
+.sentio-send-button[data-disabled="true"] { opacity: 1; background: #2c3449; color: #7e8ba8; }
+.sentio-composer-hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; color: var(--sentio-muted); font-size: 11px; line-height: 16px; }
+.sentio-composer-hint kbd { border: 1px solid var(--sentio-border); border-radius: 4px; padding: 0 4px; font-family: inherit; font-size: 11px; }
+.sentio-playback-notice { border: 1px solid var(--sentio-border); color: var(--sentio-accent); background: #171c2b; }
+.sentio-voice-input { display: flex; position: relative; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 58px; border: 1px solid var(--sentio-border); border-radius: var(--sentio-radius); background: var(--sentio-glass); }
+
+.sentio-modal { max-height: calc(100dvh - 48px); border: 1px solid var(--sentio-border); border-radius: 22px; background: #121622; color: var(--sentio-text); box-shadow: 0 24px 100px rgba(2, 5, 15, 0.6), inset 0 1px rgba(224, 230, 255, 0.04); }
+.sentio-modal-wide { max-width: 960px; }
+.sentio-modal-backdrop { background: rgba(4, 7, 16, 0.62); backdrop-filter: blur(12px); }
+.sentio-modal-header { display: flex; align-items: center; gap: 12px; flex-shrink: 0; padding: 24px 28px 20px; border-bottom: 1px solid var(--sentio-border); font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.sentio-modal-icon { display: grid; width: 42px; height: 42px; flex-shrink: 0; place-items: center; border-radius: 12px; border: 1px solid var(--sentio-border); background: var(--sentio-raised); color: var(--sentio-indigo); }
+.sentio-modal-subtitle { margin-top: 3px; color: var(--sentio-muted); font-size: 12px; font-weight: 400; letter-spacing: 0; text-wrap: balance; }
+.sentio-modal-body { gap: 0; padding: 20px 28px 24px; scrollbar-width: thin; scrollbar-color: #343c50 transparent; }
+.sentio-modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-shrink: 0; padding: 16px 28px; border-top: 1px solid var(--sentio-border); }
+.sentio-modal-footnote { color: var(--sentio-muted); font-size: 11px; }
+.sentio-modal-close { top: 16px; right: 16px; width: 32px; height: 32px; color: var(--sentio-muted); }
+.sentio-secondary-button { min-height: 40px; border: 1px solid var(--sentio-border); border-radius: 10px; background: var(--sentio-raised); color: var(--sentio-text); font-size: 12px; }
+.sentio-tabs { width: 100%; }
+.sentio-tab-list { width: 100%; gap: 4px; padding: 4px; border: 1px solid var(--sentio-border); border-radius: 12px; background: #0c101b; }
+.sentio-tab { height: 36px; min-width: 0; padding: 0 12px; font-size: 12px; }
+.sentio-tab-cursor { border-radius: 8px; background: #293147; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.sentio-tab-label { color: var(--sentio-muted); }
+.sentio-tab[data-selected="true"] .sentio-tab-label { color: var(--sentio-text); }
+.sentio-tab-panel { padding: 24px 0 0; }
+.sentio-panel { width: 100%; overflow: visible; border-radius: 0; background: transparent; box-shadow: none; }
+.sentio-panel-body { padding: 0; overflow: visible; }
+.sentio-setting-row { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 56px; padding: 12px 0; border-bottom: 1px solid var(--sentio-border); font-size: 13px; }
+.sentio-setting-row:last-child { border-bottom: 0; }
+.sentio-settings-slider { padding: 16px 0; }
+.sentio-section-label { color: var(--sentio-muted); font-size: 12px; font-weight: 500; }
+.sentio-info { border: 1px solid var(--sentio-border); border-radius: 12px; padding: 14px; background: rgba(159, 174, 229, 0.05); color: var(--sentio-muted); }
+.sentio-warning { border: 1px solid rgba(239, 192, 120, 0.2); border-radius: 12px; padding: 16px; background: rgba(239, 192, 120, 0.05); color: #e8c99a; font-size: 13px; line-height: 1.6; }
+.sentio-engine-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 24px; border: 1px dashed rgba(159, 174, 229, 0.24); border-radius: 14px; background: rgba(159, 174, 229, 0.03); }
+.sentio-engine-empty p { max-width: 50ch; color: var(--sentio-muted); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere; }
+.sentio-fields { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+.sentio-field { width: 100%; max-width: none; }
+.sentio-resource-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.sentio-resource-card { width: 100%; justify-content: space-between; align-self: start; border: 1px solid var(--sentio-border); border-radius: 14px; padding: 5px; background: linear-gradient(145deg, #202739, #171c2b); color: var(--sentio-text); box-shadow: none; transition: border-color var(--sentio-transition), background var(--sentio-transition); }
+.sentio-resource-card:hover { border-color: rgba(159, 174, 229, 0.45); }
+.sentio-resource-card[data-selected="true"] { border-color: var(--sentio-accent); box-shadow: 0 0 0 1px rgba(239, 192, 120, 0.35); }
+.sentio-resource-card-body { overflow: hidden; padding: 0; border-radius: 9px; }
+.sentio-resource-image-wrap { width: 100%; max-width: none; }
+.sentio-resource-image { width: 100%; height: 164px; border-radius: 9px; }
+.sentio-character-portrait { object-fit: contain; padding: 10px; background: radial-gradient(ellipse at center, rgba(159, 174, 229, 0.08), transparent 70%); }
+.sentio-resource-footer { display: flex; gap: 8px; justify-content: space-between; align-items: center; padding: 12px 8px 8px; font-size: 11px; text-align: left; }
+.sentio-resource-footer b { overflow-wrap: anywhere; font-weight: 500; }
+.sentio-resource-check { display: grid; width: 18px; height: 18px; flex-shrink: 0; place-items: center; border-radius: 50%; background: var(--sentio-accent); color: #21180c; }
+.sentio-custom-models { border-top: 1px solid var(--sentio-border); padding-top: 16px; }
+.sentio-custom-models summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; cursor: pointer; color: var(--sentio-muted); font-size: 12px; list-style: none; }
+.sentio-custom-models summary::-webkit-details-marker { display: none; }
+.sentio-custom-models[open] summary { margin-bottom: 12px; }
+.sentio-custom-panel { display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--sentio-border); border-radius: 12px; background: #0e121e; }
+.sentio-custom-panel [data-slot="description"] { overflow-wrap: anywhere; line-height: 1.6; }
+.sentio-brand:focus-visible, .sentio-composer-action:focus-visible, .sentio-message-link:focus-visible, .sentio-thought summary:focus-visible, .sentio-custom-models summary:focus-visible { outline: 2px solid var(--sentio-accent); outline-offset: 4px; }
+
+@media (max-width: 1023px) {
+  .sentio-mode-label { display: none; }
+  .sentio-conversation > .sentio-records { width: 32%; }
+}
+
+@media (max-width: 767px) {
+  .sentio-header { gap: 8px; margin: 12px 12px 0; padding: 8px; border-radius: 16px; }
+  .sentio-identity { gap: 8px; }
+  .sentio-header-actions { gap: 6px; }
+  .sentio-title { font-size: 13px; }
+  .sentio-studio-label { display: none; }
+  .sentio-character-status { gap: 4px; font-size: 11px; }
+  .sentio-character-status > .truncate { max-width: 76px; }
+  .sentio-status-dot { width: 4px; height: 4px; }
+  .sentio-tool-button { width: 44px; padding: 0; }
+  .sentio-conversation { gap: 12px; padding: 12px 12px max(16px, env(safe-area-inset-bottom)); }
+  .sentio-shell .sentio-avatar-visual { transform: scale(1.2); transition: transform 240ms ease; }
+  .sentio-shell:has(.sentio-records:not(:empty)) .sentio-avatar-visual { transform: translateY(-9.5dvh) scale(1.1); }
+  .sentio-conversation > .sentio-records { width: 100%; max-height: 26dvh; margin-top: auto; padding: 40px 0 8px; mask-image: linear-gradient(transparent 24px, #000 40px); }
+  .sentio-conversation .sentio-message-row { max-width: 90%; }
+  .sentio-conversation .sentio-message-row:has(.sentio-message-human) { margin-left: auto; }
+  .sentio-composer-dock { gap: 8px; }
+  .sentio-records:not(:empty) + .sentio-composer-dock { margin-top: 0; }
+  .sentio-composer { gap: 2px; padding: 5px; border-radius: 16px; }
+  .sentio-composer-input { font-size: 16px; }
+  .sentio-composer-hint { gap: 5px; font-size: 11px; }
+  .sentio-modal { margin: 12px; max-height: calc(100dvh - 24px); border-radius: 18px; }
+  .sentio-modal-header { gap: 10px; padding: 20px 18px 16px; font-size: 16px; }
+  .sentio-modal-subtitle { font-size: 11px; }
+  .sentio-modal-body { padding: 16px 18px 20px; }
+  .sentio-modal-footer { padding: 14px 18px; }
+  .sentio-modal-footnote { flex: 1; font-size: 11px; text-wrap: balance; }
+  .sentio-modal input:not([type="checkbox"]):not([type="range"]) { font-size: 16px; }
+  .sentio-modal-close { top: 10px; right: 10px; }
+  .sentio-tab { padding: 0 8px; font-size: 11px; }
+  .sentio-tab-panel { padding-top: 20px; }
+  .sentio-resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .sentio-resource-image { height: 148px; }
+  .sentio-resource-footer { padding: 10px 4px 6px; }
+  .sentio-engine-empty { padding: 18px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sentio-shell *, .sentio-modal * { scroll-behavior: auto; transition-duration: 0ms; animation-duration: 0ms; }
+}
+
 /* Match the iframe's color scheme so the host page shows through the canvas. */
 html:has([data-sentio-widget]) {
   background-color: transparent;

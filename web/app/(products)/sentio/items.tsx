@@ -42,17 +42,28 @@ export function Items() {
     };
 
     return (
-        <div>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <Button className="sentio-tool-button" variant="light" aria-label={t('gallery')} title={t('gallery')} onPress={openGallery}>
+                <PhotoIcon className="size-[18px] shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">{t('gallery')}</span>
+            </Button>
+            <Button className="sentio-tool-button" variant="light" aria-label={t('setting')} title={t('setting')} onPress={openSettings}>
+                <Cog8ToothIcon className="size-[18px] shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">{t('setting')}</span>
+            </Button>
             <Dropdown 
-                placement="bottom-start"
+                placement="bottom-end"
+                classNames={{ content: "sentio-popover" }}
                 onOpenChange={(isOpen) => setIsOpen(isOpen)}
             >
                 <DropdownTrigger>
                     <Button
                         isIconOnly
                         variant="light"
+                        className="sentio-tool-button"
+                        aria-label={t('more')}
                     > 
-                        {isOpen? <ChevronDownIcon className="size-6"/> : <Bars3Icon className="size-6"/>}
+                        {isOpen? <ChevronDownIcon className="size-[18px]"/> : <Bars3Icon className="size-[18px]"/>}
                     </Button>
 
                 </DropdownTrigger>

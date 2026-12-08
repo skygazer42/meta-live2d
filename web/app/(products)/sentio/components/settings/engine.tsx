@@ -9,7 +9,8 @@ import {
     AutocompleteItem,
     Link,
     Skeleton,
-    Slider
+    Slider,
+    Button
 } from "@heroui/react";
 import { Card, CardBody } from "@heroui/react";
 import {
@@ -29,6 +30,8 @@ import {
 } from "@/lib/store/sentio";
 import { InfoTip } from "@/components/tips/info";
 import { ParamsLoading, ParamsList } from "./params";
+import { getHost } from "@/lib/api/requests";
+import { ArrowPathIcon, ServerIcon } from "@heroicons/react/24/outline";
 
 type SettingsMap = { [key: string]: any };
 
@@ -52,23 +55,23 @@ const EngineSelector = memo(function EngineSelector({
     engineList: { [key: string]: EngineDesc },
     onEngineChange: (e: string | null) => void
 }) {
+    const t = useTranslations('Products.sentio.settings');
     const contentRender = () => {
         return (
             <div className="flex flex-col gap-1">
                 <p className="font-bold">{engineList[engine]?.desc}</p>
-                {engineList[engine]?.meta.official && <Link href={engineList[engine].meta.official} isExternal className="text-xs hover:underline">👉 前往官网</Link>}
-                {engineList[engine]?.meta.configuration && <Link href={engineList[engine].meta.configuration} isExternal className="text-xs hover:underline">👉 如何配置</Link>}
-                {engineList[engine]?.meta.tips && <p className="text-xs text-yellow-500">{`Tips: ${engineList[engine].meta.tips}`}</p>}
+                {engineList[engine]?.meta.official && <Link href={engineList[engine].meta.official} isExternal className="text-xs hover:underline">{t('officialSite')}</Link>}
+                {engineList[engine]?.meta.configuration && <Link href={engineList[engine].meta.configuration} isExternal className="text-xs hover:underline">{t('configurationGuide')}</Link>}
+                {engineList[engine]?.meta.tips && <p className="text-xs text-primary">{engineList[engine].meta.tips}</p>}
             </div>
         );
     };
 
     return (
-        <div className="flex flex-row gap-2">
+        <div className="flex w-full items-center gap-3">
             <Autocomplete
-                className="max-w-xs"
-                color="warning"
-                aria-label='engineSelect'
+                className="sentio-field"
+                aria-label={t('selectEngine')}
                 key="engineSelect"
                 name="engineSelect"
                 selectedKey={engine}
@@ -107,7 +110,7 @@ const EngineEnable = memo(function EngineEnable({
     if (!show) return null;
 
     return (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 pb-1">
             <Switch isSelected={enable} color="primary" isDisabled={disabled} onValueChange={onSelect}>{label}</Switch>
             <Divider />
         </div>
@@ -118,7 +121,7 @@ function VisionInfo({ visible }: { visible: boolean }) {
     if (!visible) return null;
 
     return (
-        <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 mb-4">
+        <div className="sentio-info">
             <p className="text-sm font-medium mb-2">视觉检测说明：</p>
             <ul className="text-xs space-y-1 text-gray-600 dark:text-gray-400">
                 <li>• 使用摄像头检测人脸和唇动</li>
@@ -135,10 +138,10 @@ function VisionUnavailable({ visible, reason }: { visible: boolean, reason: stri
     if (!visible) return null;
 
     return (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="sentio-warning">
             <p>当前环境没有可用视觉引擎，请安装兼容的 MediaPipe 运行时后重试，或先关闭视觉检测。</p>
             {reason && (
-                <p className="mt-2 break-words text-xs text-amber-800">原因: {reason}</p>
+                <p className="mt-2 break-words text-xs">原因: {reason}</p>
             )}
         </div>
     );
@@ -323,9 +326,10 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
     const [isLoadingEngineList, setIsLoadingEngineList] = useState(true);
     const [isLoadingEngineParams, setIsLoadingEngineParams] = useState(true);
     const [visionUnavailableReason, setVisionUnavailableReason] = useState("");
+    const [engineReload, setEngineReload] = useState(0);
     const engineList = useRef<{ [key: string]: EngineDesc }>({});
     const engineParams = useRef<EngineParamDesc[]>([]);
-    const hasAvailableVisionEngine = engineType !== ENGINE_TYPE.VISION || Object.keys(engineList.current).length > 0;
+    const hasAvailableEngine = Object.keys(engineList.current).length > 0;
 
     const getEngineParams = (currentEngineType: ENGINE_TYPE, currentEngine: string, currentSettings: SettingsMap) => {
         if (currentEngineType === ENGINE_TYPE.VISION) {
@@ -408,7 +412,10 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
     };
 
     useEffect(() => {
+        let disposed = false;
+        setIsLoadingEngineList(true);
         api_get_engine_list(engineType).then((engines: EngineDesc[]) => {
+            if (disposed) return;
             const runtime = runtimeRef.current;
             const rawEngines = engines ?? [];
             const filterEngines = rawEngines.filter((currentEngine) => {
@@ -429,12 +436,18 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             }
 
             const names = filterEngines.map((currentEngine) => currentEngine.name);
+            if (names.length === 0 && engineType !== ENGINE_TYPE.VISION) {
+                engineParams.current = [];
+                setIsLoadingEngineParams(false);
+                return;
+            }
             if (engineType === ENGINE_TYPE.VISION && names.length === 0) {
                 engineParams.current = [];
                 setIsLoadingEngineParams(false);
                 runtime.setEnable(false);
                 runtime.setEngine("");
                 api_get_engine_default(engineType).then((defaultEngine: string | EngineDesc) => {
+                    if (disposed) return;
                     if (typeof defaultEngine !== "string") {
                         setVisionUnavailableReason(defaultEngine.meta?.tips || defaultEngine.desc || "");
                     }
@@ -456,10 +469,12 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             }
 
             api_get_engine_default(engineType).then((defaultEngine: string | EngineDesc) => {
+                if (disposed) return;
                 const name = typeof defaultEngine === 'string' ? defaultEngine : defaultEngine?.name;
                 if (name) {
                     runtime.onEngineChange(name);
                 } else {
+                    setIsLoadingEngineParams(false);
                     if (engineType === ENGINE_TYPE.VISION) {
                         setIsLoadingEngineParams(false);
                         runtime.setEnable(false);
@@ -472,6 +487,8 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                     console.warn('Invalid default engine:', defaultEngine);
                 }
             }).catch(() => {
+                if (disposed) return;
+                setIsLoadingEngineParams(false);
                 if (engineType === ENGINE_TYPE.VISION) {
                     setIsLoadingEngineParams(false);
                     runtime.setEnable(false);
@@ -480,8 +497,11 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                 }
             });
         }).catch((error) => {
+            if (disposed) return;
             console.error('Failed to get engine list:', error);
+            engineList.current = {};
             setIsLoadingEngineList(false);
+            setIsLoadingEngineParams(false);
             if (engineType === ENGINE_TYPE.VISION) {
                 engineParams.current = [];
                 setIsLoadingEngineParams(false);
@@ -490,39 +510,46 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                 setVisionUnavailableReason("");
             }
         });
-    }, [chatMode, engineType]);
+        return () => { disposed = true; };
+    }, [chatMode, engineType, engineReload]);
 
     return (
-        <Card>
-            <CardBody className="p-4">
+        <Card className="sentio-panel" shadow="none">
+            <CardBody className="sentio-panel-body">
                 <div className="flex flex-col gap-4">
                     <EngineEnable
                         show={engineType !== ENGINE_TYPE.AGENT}
                         enable={enable}
                         onSelect={setEnable}
                         label={t('switch')}
-                        disabled={engineType === ENGINE_TYPE.VISION && !hasAvailableVisionEngine}
+                        disabled={engineType === ENGINE_TYPE.VISION && (isLoadingEngineList || !hasAvailableEngine)}
                     />
 
-                    <VisionInfo visible={engineType === ENGINE_TYPE.VISION} />
+                    {!isLoadingEngineList && !hasAvailableEngine && (
+                        <div className="sentio-engine-empty" role="status">
+                            <ServerIcon className="size-7 text-secondary" aria-hidden="true" />
+                            <h3 className="text-sm font-medium">{t('enginesUnavailable')}</h3>
+                            <p>{t('enginesUnavailableDescription', { endpoint: getHost() })}</p>
+                            <Button className="sentio-secondary-button" variant="flat" size="sm" onPress={() => setEngineReload(value => value + 1)} startContent={<ArrowPathIcon className="size-4" aria-hidden="true" />}>
+                                {t('retry')}
+                            </Button>
+                        </div>
+                    )}
+                    <VisionInfo visible={engineType === ENGINE_TYPE.VISION && hasAvailableEngine} />
                     <VisionUnavailable
-                        visible={engineType === ENGINE_TYPE.VISION && !isLoadingEngineList && !hasAvailableVisionEngine}
+                        visible={engineType === ENGINE_TYPE.VISION && !isLoadingEngineList && !hasAvailableEngine && !!visionUnavailableReason}
                         reason={visionUnavailableReason}
                     />
 
-                    {enable && hasAvailableVisionEngine && (
+                    {isLoadingEngineList ? <EngineSelectorLoading /> : enable && hasAvailableEngine && (
                         <>
                             <div className="flex flex-col gap-1">
-                                <p className="m-2 text-lg">{t('selectEngine')}</p>
-                                {isLoadingEngineList ? (
-                                    <EngineSelectorLoading />
-                                ) : (
+                                <p className="sentio-section-label mb-2">{t('selectEngine')}</p>
                                     <EngineSelector
                                         engine={engine}
                                         engineList={engineList.current}
                                         onEngineChange={onEngineChange}
                                     />
-                                )}
                             </div>
 
                             {engineType === ENGINE_TYPE.VISION ? (
@@ -535,7 +562,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                                 />
                             ) : (
                                 <div className="flex flex-col gap-1 w-full">
-                                    <p className="m-2 text-lg">{t('engineConfig')}</p>
+                                    <p className="sentio-section-label mb-2 mt-4">{t('engineConfig')}</p>
                                     <div className="flex flex-col gap-1">
                                         {isLoadingEngineParams ? (
                                             <ParamsLoading />

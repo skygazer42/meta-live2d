@@ -1,0 +1,55 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "mochistar-42.moc3",
+    "Textures": [
+      "textures/texture_00.png"
+    ],
+    "DisplayInfo": "mochistar-42.cdi3.json",
+    "Motions": {
+      "Idle": [
+        {
+          "File": "motions/idle.motion3.json"
+        }
+      ],
+      "Greeting": [
+        {
+          "File": "motions/greeting.motion3.json"
+        }
+      ],
+      "Listening": [
+        {
+          "File": "motions/listening.motion3.json"
+        }
+      ],
+      "Thinking": [
+        {
+          "File": "motions/thinking.motion3.json"
+        }
+      ],
+      "Speaking": [
+        {
+          "File": "motions/speaking.motion3.json"
+        }
+      ]
+    }
+  },
+  "Groups": [
+    {
+      "Target": "Parameter",
+      "Name": "LipSync",
+      "Ids": [
+        "ParamMouthForm",
+        "ParamMouthOpenY"
+      ]
+    },
+    {
+      "Target": "Parameter",
+      "Name": "EyeBlink",
+      "Ids": [
+        "ParamEyeLOpen",
+        "ParamEyeROpen"
+      ]
+    }
+  ]
+}

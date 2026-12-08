@@ -1,6 +1,6 @@
 ## 右下角项目助手
 
-启动后端与 Next.js 后，打开 [本地双项目演示](http://127.0.0.1:3000/widget-demo.html)。使用源码 Compose 时，演示页由后台端口提供。两个示例项目分别使用自写 WebGL 和 Live2D。
+启动后端与 Next.js 后，打开 [本地双项目演示](http://127.0.0.1:3000/widget-demo.html)。使用源码 Compose 时，演示页由后台端口提供。两个示例项目默认使用 MochiStar-42。
 
 把下列脚本加到项目页，把两个地址分别换成网站的助手域名和脚本地址。每个项目页使用自己的 `appId`。SPA 路由提交后调用 `window.SentioWidget.setContext({ appId, pageId })`。同一个 `appId` 保留对话，换项目时使用目标项目的会话。
 

@@ -39,12 +39,19 @@ import * as LAppDefine from './lappdefine';
 import { LAppPal } from './lapppal';
 import { CubismMoc } from '@framework/model/cubismmoc';
 import { LAppSubdelegate } from './lappsubdelegate';
+import { createRobotAppearance } from './custom-rig/appearance.mjs';
+
+export type AvatarActivity = 'Idle' | 'Listening' | 'Thinking' | 'Speaking';
 
 /**
  * ユーザーが実際に使用するモデルの実装クラス<br>
  * モデル生成、機能コンポーネント生成、更新処理とレンダリングの呼び出しを行う。
  */
 export class LAppModel extends CubismUserModel {
+  private robotAppearance?: ReturnType<typeof createRobotAppearance>;
+  private robotMotion?: AvatarActivity | 'Greeting';
+  private robotMotionStartedAt = 0;
+
   public async loadAssets(dir: string, fileName: string): Promise<void> {
     this._modelHomeDir = dir;
     const manifest = await this.fetchAsset(fileName);
@@ -84,7 +91,7 @@ export class LAppModel extends CubismUserModel {
     }
 
     const eyeBlinkCount = setting.getEyeBlinkParameterCount();
-    if (eyeBlinkCount) this._eyeBlink = CubismEyeBlink.create(setting);
+    if (eyeBlinkCount && !this.useRobotAppearance) this._eyeBlink = CubismEyeBlink.create(setting);
     for (let i = 0; i < eyeBlinkCount; i++) {
       this._eyeBlinkIds.pushBack(setting.getEyeBlinkParameterId(i));
     }
@@ -92,7 +99,18 @@ export class LAppModel extends CubismUserModel {
       this._lipSyncIds.pushBack(setting.getLipSyncParameterId(i));
     }
 
-    this.setupBreath();
+    if (this.useRobotAppearance) {
+      const [appearance, mesh] = await Promise.all([
+        this.fetchAsset('appearance.json'),
+        this.fetchAsset('reference-mesh.json'),
+      ]);
+      const text = new TextDecoder();
+      this.robotAppearance = createRobotAppearance(
+        this._model.getModel(), JSON.parse(text.decode(appearance)), JSON.parse(text.decode(mesh))
+      );
+    } else {
+      this.setupBreath();
+    }
     const layout = new csmMap<string, number>();
     setting.getLayoutMap(layout);
     this._modelMatrix.setupFromLayout(layout);
@@ -166,6 +184,10 @@ export class LAppModel extends CubismUserModel {
 
     const deltaTimeSeconds: number = LAppPal.getDeltaTime();
     this._userTimeSeconds += deltaTimeSeconds;
+    if (this.robotAppearance) {
+      this.updateRobot(deltaTimeSeconds, this.robotAppearance);
+      return;
+    }
 
     this._dragManager.update(deltaTimeSeconds);
     this._dragX = this._dragManager.getX();
@@ -246,6 +268,64 @@ export class LAppModel extends CubismUserModel {
     }
 
     this._model.update();
+  }
+
+  public triggerRobotGreeting(): void {
+    if (!this.robotAppearance || !this._initialized) return;
+    if (this.getActivity() !== 'Idle') return;
+    this.startMotion('Greeting', 0, LAppDefine.PriorityForce);
+    this.robotMotion = 'Greeting';
+    this.robotMotionStartedAt = this._userTimeSeconds;
+  }
+
+  private updateRobot(deltaTimeSeconds: number, applyAppearance: ReturnType<typeof createRobotAppearance>): void {
+    let group: AvatarActivity | 'Greeting' = this.getActivity();
+    if (group === 'Idle' && (!this.robotMotion || (
+      this.robotMotion === 'Greeting' && !this._motionManager.isFinished()
+    ))) {
+      group = 'Greeting';
+    }
+    this._dragManager.update(deltaTimeSeconds);
+    this._dragX = this._dragManager.getX();
+    this._dragY = this._dragManager.getY();
+
+    this._model.loadParameters();
+    if (group !== this.robotMotion) {
+      this.startMotion(group, 0, LAppDefine.PriorityForce);
+      this.robotMotion = group;
+      this.robotMotionStartedAt = this._userTimeSeconds;
+    }
+    this._motionManager.updateMotion(this._model, deltaTimeSeconds);
+    this._model.saveParameters();
+
+    // Gentle living idle sway + smooth pointer look-at so the character feels alive even at rest.
+    const t = this._userTimeSeconds;
+    if (group === 'Idle') {
+      const swayZ = Math.sin(t * 1.15) * 4.2;
+      const swayX = Math.sin(t * 0.72) * 3.5;
+      const swayY = Math.sin(t * 1.45) * 2.2;
+      this._model.addParameterValueById(this._idParamAngleX, swayX);
+      this._model.addParameterValueById(this._idParamAngleY, swayY);
+      this._model.addParameterValueById(this._idParamAngleZ, swayZ);
+      this._model.addParameterValueById(this._idParamBodyAngleZ, Math.sin(t * 1.15 - 0.5) * 2.2);
+      this._model.addParameterValueById(this._idParamBreath, 0.5 + 0.45 * Math.sin(t * 1.85));
+    }
+    this._model.addParameterValueById(this._idParamAngleX, this._dragX * 14);
+    this._model.addParameterValueById(this._idParamAngleY, this._dragY * 10);
+    this._model.addParameterValueById(this._idParamAngleZ, this._dragX * -5);
+    this._model.addParameterValueById(this._idParamEyeBallX, this._dragX * 0.75);
+    this._model.addParameterValueById(this._idParamEyeBallY, this._dragY * 0.65);
+
+    // The recorded motion curves drive the body. The active audio alone drives the mouth.
+    for (let i = 0; i < this._lipSyncIds.getSize(); i++) {
+      const id = this._lipSyncIds.at(i);
+      const open = id === this.robotMouthOpenId ? this.getMouthOpen() : 0;
+      this._model.setParameterValueById(id, open);
+    }
+    applyAppearance(this._userTimeSeconds * 1000, {
+      activity: group,
+      elapsedSeconds: this._userTimeSeconds - this.robotMotionStartedAt,
+    });
   }
 
   /**
@@ -405,6 +485,10 @@ export class LAppModel extends CubismUserModel {
       this.signal.throwIfAborted();
       const motion = this.loadMotion(data, data.byteLength, name, null, null, this._modelSetting, group, index);
       if (!motion) throw new Error(`Could not create Live2D motion ${name}`);
+      if (this.useRobotAppearance) {
+        motion.setIsLoop(group !== 'Greeting');
+        motion.setIsLoopFadeIn(false);
+      }
       motion.setEffectIds(this._eyeBlinkIds, this._lipSyncIds);
       this._motions.setValue(name, motion);
     }));
@@ -487,7 +571,9 @@ export class LAppModel extends CubismUserModel {
   public constructor(
     private readonly signal: AbortSignal,
     private readonly getMouthOpen: () => number,
-    private readonly onReady: () => void
+    private readonly onReady: () => void,
+    public readonly useRobotAppearance: boolean,
+    private readonly getActivity: () => AvatarActivity
   ) {
     super();
 
@@ -522,6 +608,13 @@ export class LAppModel extends CubismUserModel {
     this._idParamBodyAngleX = CubismFramework.getIdManager().getId(
       CubismDefaultParameterId.ParamBodyAngleX
     );
+    this._idParamBodyAngleZ = CubismFramework.getIdManager().getId(
+      CubismDefaultParameterId.ParamBodyAngleZ
+    );
+    this._idParamBreath = CubismFramework.getIdManager().getId(
+      CubismDefaultParameterId.ParamBreath
+    );
+    this.robotMouthOpenId = CubismFramework.getIdManager().getId(CubismDefaultParameterId.ParamMouthOpenY);
 
     if (LAppDefine.MOCConsistencyValidationEnable) {
       this._mocConsistency = true;
@@ -551,7 +644,10 @@ export class LAppModel extends CubismUserModel {
   _idParamEyeBallX: CubismIdHandle; // パラメータID: ParamEyeBallX
   _idParamEyeBallY: CubismIdHandle; // パラメータID: ParamEyeBAllY
   _idParamBodyAngleX: CubismIdHandle; // パラメータID: ParamBodyAngleX
+  _idParamBodyAngleZ: CubismIdHandle;
+  _idParamBreath: CubismIdHandle;
 
   private firstFrame = false;
+  private readonly robotMouthOpenId: CubismIdHandle;
   _consistency: boolean; // MOC3一貫性チェック管理用
 }

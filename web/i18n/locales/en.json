@@ -94,6 +94,18 @@
       "asrEnableTip": "Please enable the ASR",
       "thinking": "Thinking",
       "loading": "Loading",
+      "studio": {
+        "title": "Studio",
+        "controls": "Studio controls",
+        "immersiveMode": "Hands-free",
+        "noCharacter": "No character",
+        "activity": { "Idle": "Ready", "Listening": "Listening", "Thinking": "Thinking", "Speaking": "Speaking" },
+        "conversation": "Conversation",
+        "you": "You",
+        "thoughtProcess": "Thought process",
+        "composerHint": "Enter to send",
+        "micShortcut": "Voice input"
+      },
       "widget": {
         "loading": "Loading project assistant",
         "unavailable": "The project assistant is unavailable.",
@@ -113,6 +125,7 @@
         "retry": "Retry"
       },
       "items": {
+        "more": "More options",
         "setting": "Setting",
         "gallery": "Models / Gallery",
         "publish": "Publish/Update",
@@ -124,6 +137,19 @@
       },
       "settings": {
         "title": "Settings",
+        "description": "Fine-tune your digital human workspace.",
+        "autoSave": "Changes are applied automatically",
+        "enginesUnavailable": "No engines available",
+        "enginesUnavailableDescription": "The engine service may be offline or have no compatible engines. Check {endpoint} and its configuration, then retry.",
+        "retry": "Retry connection",
+        "officialSite": "Official website",
+        "configurationGuide": "Configuration guide",
+        "vision": {
+          "title": "Vision",
+          "enable": "Enable vision detection",
+          "description": "Use the camera to detect faces and lip movement.",
+          "help": "Adjust the frame rate and camera preview in the Vision tab."
+        },
         "switch": "Switch",
         "selectEngine": "Select Engine",
         "engineConfig": "Enghine Settings",
@@ -147,6 +173,9 @@
       },
       "gallery": {
         "title": "Gallery",
+        "description": "Choose a character and make the studio yours.",
+        "selectionHint": "Select a card to preview",
+        "selected": "Selected",
         "backgrounds": {
           "title": "Backgrounds",
           "enable": "Enable",
@@ -158,6 +187,7 @@
         },
         "characters": {
           "title": "Characters",
+          "empty": "No characters in this category. Choose another type or register a custom model below.",
           "ip": "Offical",
           "free": "Free",
           "custom": "Custom",

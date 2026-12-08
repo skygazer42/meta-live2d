@@ -2,12 +2,38 @@
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocale } from 'next-intl';
+import type { AvatarActivity } from '@/lib/live2d/src/lappmodel';
 import { createSpeechPlayer } from './speech-player';
 
-const SpeechContext = createContext<ReturnType<typeof createSpeechPlayer> | null>(null);
+type VoiceInput = 'Idle' | 'Listening' | 'Thinking';
+
+function createSpeechSession() {
+    const player = createSpeechPlayer();
+    let input: { phase: VoiceInput } = { phase: 'Idle' };
+    let awaitingReply = false;
+    return {
+        ...player,
+        setVoiceInput: (phase: VoiceInput) => {
+            const current = { phase };
+            input = current;
+            return () => {
+                if (input === current) input = { phase: 'Idle' };
+            };
+        },
+        setAwaitingReply: (waiting: boolean) => { awaitingReply = waiting; },
+        getActivity: (): AvatarActivity => {
+            if (input.phase === 'Listening') return 'Listening';
+            if (player.isSpeaking()) return 'Speaking';
+            if (input.phase === 'Thinking' || awaitingReply || player.getStatus() === 'playing') return 'Thinking';
+            return 'Idle';
+        },
+    };
+}
+
+const SpeechContext = createContext<ReturnType<typeof createSpeechSession> | null>(null);
 
 export function SentioSpeechProvider({ children }: { children: ReactNode }) {
-    const [player] = useState(createSpeechPlayer);
+    const [player] = useState(createSpeechSession);
     useEffect(() => () => player.dispose(), [player]);
     return <SpeechContext.Provider value={player}>{children}</SpeechContext.Provider>;
 }

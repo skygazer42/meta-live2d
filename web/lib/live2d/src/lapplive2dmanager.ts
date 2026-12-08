@@ -10,10 +10,11 @@ import { ACubismMotion } from '@framework/motion/acubismmotion';
 import { csmVector } from '@framework/type/csmvector';
 
 import * as LAppDefine from './lappdefine';
-import { LAppModel } from './lappmodel';
+import { LAppModel, type AvatarActivity } from './lappmodel';
 import { LAppPal } from './lapppal';
 import { LAppSubdelegate } from './lappsubdelegate';
 import { ResourceModel } from '@/lib/protocol';
+import { SENTIO_CUSTOM_RIG_MODELS } from '@/lib/constants';
 
 function getCharacterModelDir(link: string): string {
   const normalizedLink = link.split(/[?#]/, 1)[0].replace(/\\/g, '/');
@@ -65,6 +66,11 @@ export class LAppLive2DManager {
       );
     }
 
+    const model: LAppModel = this._models.at(0);
+    if (model?.useRobotAppearance) {
+      model.triggerRobotGreeting();
+    }
+
     // const model: LAppModel = this._models.at(0);
     // if (!model) return;
     // if (model.hitTest(LAppDefine.HitAreaNameHead, x, y)) {
@@ -97,7 +103,10 @@ export class LAppLive2DManager {
     const model: LAppModel = this._models.at(0);
     if (!model) return;
     if (model.getModel()) {
-      if (model.getModel().getCanvasWidth() > 1.0 && width < height) {
+      if (model.useRobotAppearance) {
+        const scale = 0.86;
+        projection.scale(scale * Math.min(1, height / width), scale * Math.min(1, width / height));
+      } else if (model.getModel().getCanvasWidth() > 1.0 && width < height) {
         // 横に長いモデルを縦長ウィンドウに表示する際モデルの横サイズでscaleを算出する
         model.getModelMatrix().setWidth(2.0);
         projection.scale(1.0, width / height);
@@ -194,6 +203,7 @@ export class LAppLive2DManager {
     character: ResourceModel,
     signal: AbortSignal,
     getMouthOpen: () => number,
+    getActivity: () => AvatarActivity,
     onReady: () => void,
     onError: (error: Error) => void
   ): void {
@@ -204,7 +214,8 @@ export class LAppLive2DManager {
     }
 
     this.releaseAllModel();
-    const instance = new LAppModel(signal, getMouthOpen, onReady);
+    const robot = SENTIO_CUSTOM_RIG_MODELS.some(name => character.resource_id === `FREE_${name}`);
+    const instance = new LAppModel(signal, getMouthOpen, onReady, robot, getActivity);
     instance.setSubdelegate(this._subdelegate);
     this._models.pushBack(instance);
     void instance.loadAssets(dir, modelJsonName).catch(error => {

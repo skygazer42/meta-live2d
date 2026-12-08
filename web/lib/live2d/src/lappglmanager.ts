@@ -14,8 +14,8 @@ export class LAppGlManager {
   }
 
   public initialize(canvas: HTMLCanvasElement): boolean {
-    // glコンテキストを初期化
-    this._gl = canvas.getContext('webgl2');
+    // glコンテキストを初期化 (prefer WebGL 2, fall back to WebGL 1)
+    this._gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
 
     if (!this._gl) {
       // gl初期化失敗

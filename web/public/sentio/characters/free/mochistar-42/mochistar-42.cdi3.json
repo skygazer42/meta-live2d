@@ -1,0 +1,171 @@
+{
+  "Version": 3,
+  "Parameters": [
+    {
+      "Id": "ParamAngleX",
+      "GroupId": "ParamGroup",
+      "Name": "角度 X"
+    },
+    {
+      "Id": "ParamAngleY",
+      "GroupId": "ParamGroup",
+      "Name": "角度 Y"
+    },
+    {
+      "Id": "ParamAngleZ",
+      "GroupId": "ParamGroup",
+      "Name": "角度 Z"
+    },
+    {
+      "Id": "ParamEyeLOpen",
+      "GroupId": "ParamGroup2",
+      "Name": "左眼 开闭"
+    },
+    {
+      "Id": "ParamEyeLSmile",
+      "GroupId": "ParamGroup2",
+      "Name": "左眼 微笑"
+    },
+    {
+      "Id": "ParamEyeROpen",
+      "GroupId": "ParamGroup2",
+      "Name": "右眼 开闭"
+    },
+    {
+      "Id": "ParamEyeRSmile",
+      "GroupId": "ParamGroup2",
+      "Name": "右眼 微笑"
+    },
+    {
+      "Id": "ParamEyeBallX",
+      "GroupId": "ParamGroup2",
+      "Name": "眼珠 X"
+    },
+    {
+      "Id": "ParamEyeBallY",
+      "GroupId": "ParamGroup2",
+      "Name": "眼珠 Y"
+    },
+    {
+      "Id": "ParamMouthForm",
+      "GroupId": "ParamGroup4",
+      "Name": "嘴 变形"
+    },
+    {
+      "Id": "ParamMouthOpenY",
+      "GroupId": "ParamGroup4",
+      "Name": "嘴 开闭"
+    },
+    {
+      "Id": "ParamBodyAngleX",
+      "GroupId": "ParamGroup6",
+      "Name": "画面左上臂旋转"
+    },
+    {
+      "Id": "ParamBodyAngleY",
+      "GroupId": "ParamGroup6",
+      "Name": "画面右上臂旋转"
+    },
+    {
+      "Id": "ParamBodyAngleZ",
+      "GroupId": "ParamGroup6",
+      "Name": "身体旋转 Z"
+    },
+    {
+      "Id": "ParamBreath",
+      "GroupId": "ParamGroup6",
+      "Name": "呼吸"
+    },
+    {
+      "Id": "Param2",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数 2"
+    },
+    {
+      "Id": "Param3",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数 3"
+    },
+    {
+      "Id": "Param4",
+      "GroupId": "ParamGroup5",
+      "Name": "画面左肘弯曲"
+    },
+    {
+      "Id": "Param5",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数 5"
+    },
+    {
+      "Id": "Param6",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数 6"
+    },
+    {
+      "Id": "Param7",
+      "GroupId": "ParamGroup5",
+      "Name": "画面右肘弯曲"
+    },
+    {
+      "Id": "Param",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数"
+    },
+    {
+      "Id": "Param8",
+      "GroupId": "ParamGroup5",
+      "Name": "保留参数 8"
+    }
+  ],
+  "ParameterGroups": [
+    {
+      "Id": "ParamGroup",
+      "GroupId": "",
+      "Name": "头"
+    },
+    {
+      "Id": "ParamGroup2",
+      "GroupId": "",
+      "Name": "眼睛"
+    },
+    {
+      "Id": "ParamGroup4",
+      "GroupId": "",
+      "Name": "嘴"
+    },
+    {
+      "Id": "ParamGroup6",
+      "GroupId": "",
+      "Name": "身体"
+    },
+    {
+      "Id": "ParamGroup5",
+      "GroupId": "",
+      "Name": "手部姿势"
+    }
+  ],
+  "Parts": [
+    {
+      "Id": "Part",
+      "Name": "画面右眼"
+    },
+    {
+      "Id": "Part2",
+      "Name": "画面左眼"
+    },
+    {
+      "Id": "Part3",
+      "Name": "嘴部"
+    }
+  ],
+  "CombinedParameters": [
+    [
+      "ParamAngleX",
+      "ParamAngleY"
+    ],
+    [
+      "ParamMouthForm",
+      "ParamMouthOpenY"
+    ]
+  ]
+}

@@ -20,6 +20,30 @@ test('Lucky Kid provides the runtime textures and matching PNG preview', () => {
   }
 });
 
+test('the built-in Sentio apps can load MochiStar-42 with five motions', () => {
+  const apps = JSON.parse(read('../../configs/apps/sentio_apps.json'));
+  for (const appId of ['default', 'demo', 'meta-live2d']) {
+    const { character, ext } = apps[appId];
+    assert.equal(ext.avatar_implementation ?? 'live2d', 'live2d', appId);
+    assert.equal(character.resource_id, 'FREE_mochistar-42', appId);
+    assert.equal(read(`../public${character.link}`).subarray(1, 4).toString(), 'PNG', appId);
+  }
+
+  const modelName = 'mochistar-42';
+  const base = `../public/sentio/characters/free/${modelName}/`;
+  const { FileReferences: files } = JSON.parse(read(`${base}${modelName}.model3.json`));
+  assert.equal(read(base + files.Moc).subarray(0, 4).toString(), 'MOC3', modelName);
+  for (const texture of files.Textures) {
+    assert.equal(read(base + texture).subarray(1, 4).toString(), 'PNG', `${modelName}:${texture}`);
+  }
+  for (const state of ['Idle', 'Greeting', 'Listening', 'Thinking', 'Speaking']) {
+    const motion = JSON.parse(read(base + files.Motions[state][0].File));
+    assert.ok(motion.Meta.Duration > 0, `${modelName}:${state}`);
+  }
+  const appearance = JSON.parse(read(`${base}appearance.json`));
+  assert.ok(Object.keys(JSON.parse(read(base + appearance.meshData))).length > 0, modelName);
+});
+
 const haru = { implementation: 'live2d', character: { resource_id: 'FREE_HaruGreeter' } };
 const luckyKid = { implementation: 'webgl', character: { resource_id: 'lucky-kid' } };
 const shown = { requested: haru, displayed: haru, characters: { live2d: haru.character } };

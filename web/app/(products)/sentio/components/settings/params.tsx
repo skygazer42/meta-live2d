@@ -35,7 +35,7 @@ export const ParamsList = memo(function ParamsList({
     setSettings: (settings: { [key: string]: any }) => void
 }) {
     return (
-        <>
+        <div className="sentio-fields">
             {
                 params.map((config: EngineParamDesc) => {
                     switch (config.type) {
@@ -55,7 +55,7 @@ export const ParamsList = memo(function ParamsList({
                                     />
                                     :
                                     <Autocomplete
-                                        className="max-w-md"
+                                        className="sentio-field"
                                         isReadOnly={true}
                                         name={config.name}
                                         label={config.name}
@@ -80,7 +80,7 @@ export const ParamsList = memo(function ParamsList({
                                 // 可输入字符串类型
                                 return (
                                     <Input
-                                        className="max-w-md"
+                                        className="sentio-field"
                                         name={config.name}
                                         label={config.name}
                                         key={config.name}
@@ -121,7 +121,7 @@ export const ParamsList = memo(function ParamsList({
                             if (config.choices.length > 0) {
                                 return (
                                     <Autocomplete
-                                        className="max-w-xs"
+                                        className="sentio-field"
                                         isReadOnly={true}
                                         name={config.name}
                                         label={config.name}
@@ -149,7 +149,7 @@ export const ParamsList = memo(function ParamsList({
                     }
                 })
             }
-        </>
+        </div>
     )
 });
 

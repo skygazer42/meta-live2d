@@ -106,6 +106,7 @@ export function createSpeechPlayer(makeContext: () => AudioContext = () => new A
             return Math.min(1, Math.max(0, Math.sqrt(energy / samples.length) * lipFactor));
         },
         getStatus: () => status,
+        isSpeaking: () => Boolean(source && context?.state === 'running'),
         subscribe(listener: () => void) {
             listeners.add(listener);
             return () => { listeners.delete(listener); };

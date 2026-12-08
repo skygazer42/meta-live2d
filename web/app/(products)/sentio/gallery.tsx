@@ -38,6 +38,7 @@ import { getSrcPath } from '@/lib/path';
 import { AVATARS, getLive2dCharacterPath, isAvatarImplementation } from './avatars/catalog';
 import { AvatarContext } from './avatars/session';
 import clsx from 'clsx';
+import { CheckIcon, ChevronDownIcon, PhotoIcon } from '@heroicons/react/24/outline';
 
 
 interface ResourceModelExtend extends ResourceModel {
@@ -81,27 +82,26 @@ function ImagesList({
     showType: BACKGROUND_TYPE | CHARACTER_TYPE,
     choiceFunc: (index: number | null) => void,
 }) {
+    const t = useTranslations('Products.sentio.gallery');
     const allTypes = [BACKGROUND_TYPE.ALL, CHARACTER_TYPE.ALL];
     return (
-        <div className="gap-6 grid grid-cols-2 sm:grid-cols-4 max-h-96">
+        <div className="sentio-resource-grid">
             {enable && descs.map((item, index) => (
                 (item.sub_type == showType || allTypes.includes(showType)) && <Card
-                    shadow="md"
+                    shadow="none"
                     key={index}
                     isPressable
+                    aria-label={item.name}
+                    aria-pressed={!!current && item.resource_id == current.resource_id}
+                    data-selected={!!current && item.resource_id == current.resource_id}
                     onPress={() => choiceFunc(index)}
-                    className={clsx(
-                        "text-small justify-between h-fit",
-                        {
-                            'text-blue-600 border-2 border-indigo-600': !!current && item.resource_id == current.resource_id,
-                        }
-                    )}
+                    className="sentio-resource-card"
                 >
-                    <CardBody className="overflow-visible p-0">
+                    <CardBody className="sentio-resource-card-body">
                         {
                             item.link.endsWith('.mp4') ?
                             <video 
-                                className='w-full object-cover h-[120px]' 
+                                className='sentio-resource-image object-cover'
                                 autoPlay 
                                 muted 
                                 loop
@@ -111,20 +111,20 @@ function ImagesList({
                             />
                             :
                             <Image
-                                shadow="sm"
-                                radius="lg"
+                                shadow="none"
+                                radius="none"
                                 width="100%"
                                 alt={item.name}
-                                className="w-full object-cover h-[120px]"
+                                classNames={{ wrapper: "sentio-resource-image-wrap" }}
+                                className={clsx("sentio-resource-image", item.type === RESOURCE_TYPE.CHARACTER ? "sentio-character-portrait object-contain" : "object-cover")}
                                 src={item.link}
-                                isZoomed={true}
-                                style={{ objectFit: "cover" }}
                             />
                         }
                         
                     </CardBody>
-                    <CardFooter className="text-small justify-between">
+                    <CardFooter className="sentio-resource-footer">
                         <b>{item.name}</b>
+                        {!!current && item.resource_id == current.resource_id && <span className="sentio-resource-check" aria-label={t('selected')}><CheckIcon className="size-3" aria-hidden="true" /></span>}
                     </CardFooter>
                 </Card>
             ))}
@@ -183,9 +183,9 @@ function BackgroundsTab() {
     }
 
     return (
-        <Card>
-            <CardBody>
-                <div className='flex flex-col gap-4 max-h-96 overflow-y-auto'>
+        <Card className="sentio-panel" shadow="none">
+            <CardBody className="sentio-panel-body">
+                <div className='flex flex-col gap-5'>
                     <Switch defaultSelected={background != null} color="primary" onValueChange={onEnableChange}>{t('enable')}</Switch>
                     <Divider />
                     {
@@ -245,7 +245,7 @@ function CustomLive2DConfigPanel() {
     };
 
     return (
-        <div className="rounded-lg border border-default-200 p-3 flex flex-col gap-3">
+        <div className="sentio-custom-panel">
             <div className="flex flex-col sm:flex-row gap-3">
                 <Select
                     className="sm:max-w-48"
@@ -321,9 +321,9 @@ function CharactersTab() {
     };
 
     return (
-        <Card>
-            <CardBody>
-                <div className="flex max-h-96 flex-col gap-4 overflow-y-auto">
+        <Card className="sentio-panel" shadow="none">
+            <CardBody className="sentio-panel-body">
+                <div className="flex flex-col gap-5">
                     {isLive2d && (
                         <>
                             <Select
@@ -340,8 +340,6 @@ function CharactersTab() {
                                     <SelectItem key={type}>{label}</SelectItem>
                                 ))}
                             </Select>
-                            <Link className="ml-2 w-fit text-sm hover:underline" href={BUSINESS_COOPERATION_URL} color="warning" isExternal>👉 {t('customLink')}</Link>
-                            <CustomLive2DConfigPanel />
                         </>
                     )}
                     <ImagesList
@@ -351,15 +349,23 @@ function CharactersTab() {
                         showType={isLive2d ? characterType : CHARACTER_TYPE.ALL}
                         choiceFunc={chooseCharacter}
                     />
+                    {!characters.some(item => characterType === CHARACTER_TYPE.ALL || item.sub_type === characterType) && <p className="sentio-info text-sm">{t('empty')}</p>}
                     <Button
                         size="sm"
                         variant="flat"
-                        className="self-start"
+                        className="sentio-secondary-button self-start"
                         isDisabled={!requested.character}
                         onPress={() => chooseCharacter(null)}
                     >
                         {t('clearCharacter')}
                     </Button>
+                    {isLive2d && (
+                        <details className="sentio-custom-models">
+                            <summary>{t('customLink')}<ChevronDownIcon className="size-4" aria-hidden="true" /></summary>
+                            <CustomLive2DConfigPanel />
+                            <Link className="mt-4 text-xs" href={BUSINESS_COOPERATION_URL} color="primary" isExternal>{t('customLink')}</Link>
+                        </details>
+                    )}
                 </div>
             </CardBody>
         </Card>
@@ -369,7 +375,7 @@ function CharactersTab() {
 function GalleryTabs() {
     const t = useTranslations('Products.sentio.gallery');
     return (
-        <Tabs aria-label="Gallery">
+        <Tabs aria-label={t('title')} classNames={{ base: "sentio-tabs", tabList: "sentio-tab-list", tab: "sentio-tab", cursor: "sentio-tab-cursor", tabContent: "sentio-tab-label", panel: "sentio-tab-panel" }}>
             <Tab key='characters' title={t('characters.title')}>
                 <CharactersTab />
             </Tab>
@@ -383,7 +389,7 @@ function GalleryTabs() {
 export function Gallery({ isOpen: open, onClose }: { isOpen: boolean, onClose: () => void }) {
     const t_common = useTranslations('Common');
     const t = useTranslations('Products.sentio.gallery');
-    const { isOpen, onOpen, onOpenChange } = useDisclosure({ isOpen: open, onClose });
+    const { isOpen, onOpenChange } = useDisclosure({ isOpen: open, onClose });
     const targetRef = useRef(null);
     const { moveProps } = useDraggable({ targetRef, isDisabled: !isOpen });
     return (
@@ -393,15 +399,21 @@ export function Gallery({ isOpen: open, onClose }: { isOpen: boolean, onClose: (
             onOpenChange={onOpenChange}
             size="5xl"
             placement="center"
-            scrollBehavior="outside"
+            scrollBehavior="inside"
+            backdrop="blur"
+            classNames={{ base: "sentio-modal sentio-modal-wide", backdrop: "sentio-modal-backdrop", header: "sentio-modal-header", body: "sentio-modal-body", footer: "sentio-modal-footer", closeButton: "sentio-modal-close" }}
         >
             <ModalContent>
-                <ModalHeader {...moveProps} className="flex flex-col gap-1">{t('title')}</ModalHeader>
+                <ModalHeader {...moveProps}>
+                    <span className="sentio-modal-icon"><PhotoIcon className="size-5" aria-hidden="true" /></span>
+                    <div>{t('title')}<p className="sentio-modal-subtitle">{t('description')}</p></div>
+                </ModalHeader>
                 <ModalBody>
                     <GalleryTabs />
                 </ModalBody>
                 <ModalFooter>
-                    <Button color="danger" variant="light" onPress={onClose}>
+                    <span className="sentio-modal-footnote">{t('selectionHint')}</span>
+                    <Button className="sentio-secondary-button" variant="flat" onPress={onClose}>
                         {t_common('close')}
                     </Button>
                 </ModalFooter>

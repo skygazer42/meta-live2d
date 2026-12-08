@@ -24,10 +24,10 @@
     },
     "background": null,
     "character": {
-      "resource_id": "FREE_HaruGreeter",
-      "name": "HaruGreeter",
+      "resource_id": "FREE_mochistar-42",
+      "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/free/HaruGreeter/HaruGreeter.png"
+      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -62,10 +62,10 @@
     },
     "background": null,
     "character": {
-      "resource_id": "FREE_HaruGreeter",
-      "name": "HaruGreeter",
+      "resource_id": "FREE_mochistar-42",
+      "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/free/HaruGreeter/HaruGreeter.png"
+      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -122,10 +122,10 @@
     "agent": { "name": "default", "type": "AGENT", "config": {} },
     "background": null,
     "character": {
-      "resource_id": "lucky-kid",
-      "name": "Lucky Kid",
+      "resource_id": "FREE_mochistar-42",
+      "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/webgl/lucky-kid/preview.png"
+      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -133,7 +133,7 @@
       "showThink": true,
       "lip_factor": 5.0,
       "chat_mode": "DIALOGUE",
-      "avatar_implementation": "webgl"
+      "avatar_implementation": "live2d"
     },
     "widget": {
       "title": "Meta-Live2D 项目助手",

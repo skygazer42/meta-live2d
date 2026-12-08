@@ -21,28 +21,37 @@
 
 ## 项目简介
 
-Meta-Live2D 是一个面向 Web 的数字人交互项目，提供 Live2D 角色展示、文本/语音对话、视觉能力接入，以及面向 Dify、FastGPT、Coze、OpenAI Compatible 等服务的 Agent 扩展能力。
+Meta-Live2D 是一个面向 Web 的数字人交互平台，内置原创 Live2D 角色 **MochiStar-42（星绒·42）** 与暗色演播室风格前端（Sentio 数字人工作室），提供角色展示、文本/语音对话、视觉能力接入、右下角项目挂件嵌入，以及面向 Dify、FastGPT、Coze、OpenAI Compatible 等服务的 Agent 扩展能力。
 
 项目采用前后端分离架构：
 
 - 后端使用 FastAPI 提供 REST API 与 WebSocket 能力，服务入口在 `main.py`，接口统一挂载在 `/adh` 前缀下。
-- 前端使用 Next.js 15 构建，产品页入口位于 `web/app/(products)/sentio`。
+- 前端使用 Next.js 15 构建，产品页入口位于 `web/app/(products)/sentio`，支持 Live2D 与 WebGL 双渲染器按需切换。
 - 引擎与 Agent 通过配置和注册机制组织，便于替换 ASR、TTS、Vision 和上层业务编排。
 
 ## 界面预览
 
-| Desktop | Mobile |
+| Desktop（Sentio 数字人工作室） | Mobile |
 | --- | --- |
 | ![Meta-Live2D Desktop](./assets/webPage.png) | ![Meta-Live2D Mobile](./assets/phone_web.png) |
 
+### 默认原创角色：MochiStar-42（星绒·42）
+
+![MochiStar-42 五态设定](./assets/skygazer42-mascot/mochistar42-5states.png)
+
+- 支持 `Idle` / `Greeting` / `Listening` / `Thinking` / `Speaking` 五态动作与语音口型同步。
+- 采用自研连续软形变针织袖与独立弹性猫耳驱动（[`web/lib/live2d/src/custom-rig/`](./web/lib/live2d/src/custom-rig/)），支持鼠标视线跟随、待机自然微晃与点击挥手互动。
+- 内置一键可复现资产构建脚本 [`assets/skygazer42-mascot/build_mochistar42_live2d.py`](./assets/skygazer42-mascot/build_mochistar42_live2d.py)。
+
 ## 核心能力
 
-- Live2D 数字人展示与交互，支持桌面端与移动端访问。
-- 语音链路支持实时/流式交互，可接入 ASR 与 TTS。
-- Agent 层支持 OpenAI Compatible、Dify、FastGPT、Coze 等外部服务。
-- Vision 模块支持人脸/唇形检测与 OpenCV 人脸检测能力。
-- 支持 Docker 快速体验，也支持本地源码开发与自定义扩展。
-- 支持在浏览器内临时注册自定义 Live2D 角色，并持久化到本地浏览器存储。
+- **原创 Live2D 与双渲染器支持**：内置 `MochiStar-42` 等多套 Live2D 模型及 WebGL 渲染器，桌面端与移动端自适应展示。
+- **Sentio 暗色演播室界面**：顶部悬浮 HUD（当前角色与状态指示、免按键对话开关、画廊与设置直达）、左侧非遮挡对话流与融合式玻璃态输入坞，后端离线时提供清晰恢复提示。
+- **右下角项目挂件嵌入**：支持通过 `embed.js` / `iframe` 将透明底数字人助手嵌入任意文档站或业务页面，说明见 [`web/examples/README.md`](./web/examples/README.md)。
+- **语音链路**：支持实时/流式交互，可接入 ASR 与 TTS，并驱动实时口型同步与音频队列打断。
+- **Agent 扩展**：支持 OpenAI Compatible、Dify、FastGPT、Coze 等外部服务。
+- **Vision 模块**：支持人脸/唇形检测与 OpenCV 人脸检测能力。
+- **本地扩展与自定义角色**：支持 Docker 快速体验、本地源码开发，以及在浏览器内临时注册并持久化自定义 Live2D 角色。
 
 ## 能力矩阵
 
@@ -183,7 +192,7 @@ web/public/sentio/characters/custom/<ModelName>/
 
 ## 测试
 
-后端测试与调试脚本位于 [`test/`](./test/)，前端资源校验测试位于 [`web/tests/regression.test.mjs`](./web/tests/regression.test.mjs)。
+后端测试与调试脚本位于 [`test/`](./test/)，前端回归、角色/渲染器与骨骼驱动单元测试位于 [`web/tests/`](./web/tests/)。
 
 常用命令：
 
@@ -191,8 +200,11 @@ web/public/sentio/characters/custom/<ModelName>/
 # 后端测试
 pytest
 
-# 前端资源回归检查
-node --test web/tests/regression.test.mjs
+# 前端全量单元测试（54 项：角色/挂件、语音播放、软袖与耳动绑定、回归检查）
+cd web && node --test tests/*.test.mjs
+
+# 前端类型检查与代码规范检查
+cd web && npx tsc --noEmit && npm run lint
 ```
 
 更多测试说明见 [`test/README.md`](./test/README.md)。
@@ -201,6 +213,7 @@ node --test web/tests/regression.test.mjs
 
 - [部署文档](./docs/deploy_instrction.md)
 - [开发文档](./docs/developer_instrction.md)
+- [挂件嵌入示例](./web/examples/README.md)
 - [流式协议说明](./docs/streaming_protocol.md)
 - [常见问题 Q&A](./docs/Q&A.md)
 
@@ -208,8 +221,9 @@ node --test web/tests/regression.test.mjs
 
 - [ ] RTC 音视频流支持
 - [x] 跨模态交互（麦克风 / 摄像头）
-- [ ] AI 生成 Live2D 人物模型
-- [ ] 基于情感的人物表情 / 动作驱动
+- [x] 原创 Live2D 角色（MochiStar-42）与五态动作/耳动驱动
+- [x] 可嵌入项目助手挂件（iframe / script）
+- [ ] 基于情感的更丰富表情与动作扩展
 
 ## 致谢
 

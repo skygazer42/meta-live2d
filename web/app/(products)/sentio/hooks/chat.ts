@@ -82,6 +82,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
         controller.current?.abort();
         controller.current = null;
         player.stop();
+        player.setAwaitingReply(false);
         setChatting(false);
     }, [player]);
 
@@ -105,6 +106,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
 
         addChatRecord({ role: CHAT_ROLE.HUMAN, think: "", content: message });
         addChatRecord({ role: CHAT_ROLE.AI, think: "", content: "..." });
+        player.setAwaitingReply(true);
         setChatting(true);
 
         let content = "";
@@ -187,7 +189,10 @@ export function useChatWithAgent(transport?: ChatTransport) {
                     if (spoken) speakThrough(content.length);
                     postProcess?.(conversationId.current, messageId, think, content);
                     void speech.then(() => {
-                        if (isCurrent()) setChatting(false);
+                        if (isCurrent()) {
+                            player.setAwaitingReply(false);
+                            setChatting(false);
+                        }
                     });
                     break;
             }

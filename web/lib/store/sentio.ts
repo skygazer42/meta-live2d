@@ -155,12 +155,23 @@ export const useSentioCharacterStore = create<SentioCharacterState>()(
         }),
         {
             name: 'sentio-character-storage',
-            version: 1,
+            version: 3,
             skipHydration: true,
-            migrate: (legacy) => ({
-                implementation: 'live2d',
-                characters: { live2d: (legacy as { character?: ResourceModel | null })?.character },
-            }),
+            migrate: (saved, version) => {
+                const previous = saved as Partial<Pick<SentioCharacterState, 'implementation' | 'characters'>> & {
+                    character?: ResourceModel | null;
+                };
+                const characters = version === 0 ? { live2d: previous?.character } : previous?.characters ?? {};
+                const savedLive2d = characters.live2d;
+                const previousDefault = savedLive2d?.resource_id === 'FREE_HaruGreeter'
+                    || (savedLive2d?.resource_id?.startsWith('FREE_') && !CONSTANTS.SENTIO_CHARACTER_FREE_MODELS.includes(savedLive2d.name));
+                return {
+                    implementation: version === 0 ? 'live2d' : previous?.implementation ?? 'live2d',
+                    characters: previousDefault
+                        ? { ...characters, live2d: null }
+                        : characters,
+                };
+            },
         }
     )
 )

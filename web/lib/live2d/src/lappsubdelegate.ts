@@ -247,6 +247,15 @@ export class LAppSubdelegate {
   /**
    * マウスダウン、タッチダウンしたときに呼ばれる。
    */
+  public onPointerHover(clientX: number, clientY: number): void {
+    if (!this._canvas || !this._live2dManager) return;
+    const rect = this._canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = Math.max(-1, Math.min(1, ((clientX - rect.left) / rect.width) * 2 - 1));
+    const ny = Math.max(-1, Math.min(1, -(((clientY - rect.top) / rect.height) * 2 - 1)));
+    this._live2dManager.onDrag(nx, ny);
+  }
+
   public onPointBegan(clientX: number, clientY: number): void {
     this._captured = true;
     this._view.onTouchesBegan(...this.toCanvasPoint(clientX, clientY));

@@ -1,6 +1,7 @@
 import { CHARACTER_TYPE, RESOURCE_TYPE, type AvatarImplementation, type ResourceModel } from '@/lib/protocol';
 import * as CONSTANTS from '@/lib/constants';
 import { getSrcPath } from '@/lib/path';
+import type { AvatarActivity } from '@/lib/live2d/src/lappmodel';
 
 export type { AvatarImplementation } from '@/lib/protocol';
 
@@ -8,6 +9,7 @@ export interface RendererOptions {
     container: HTMLElement;
     character: ResourceModel;
     getMouthOpen: () => number;
+    getActivity: () => AvatarActivity;
     signal: AbortSignal;
     onReady: () => void;
     onError: (error: Error) => void;

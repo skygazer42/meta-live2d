@@ -77,14 +77,14 @@ function SentioApp({ appId }: { appId?: string }) {
     }
 
     return (
-        <div className="relative h-full w-full">
+        <div className="sentio-shell relative h-full w-full">
             <SentioSpeechProvider>
                 <AvatarSession {...avatar} persistChoice={!appId}>
-                    <div className="pointer-events-none relative flex h-full w-full flex-col">
+                    <div className="sentio-overlay pointer-events-none relative flex h-full w-full flex-col">
                         <Header />
                         <ChatBot />
                     </div>
-                    <SpeechPlaybackNotice className="absolute bottom-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-black/75 px-3 py-2 text-sm text-white" />
+                    <SpeechPlaybackNotice className="sentio-playback-notice absolute bottom-28 left-1/2 z-20 -translate-x-1/2 rounded-xl px-4 py-2 text-sm" />
                 </AvatarSession>
             </SentioSpeechProvider>
         </div>

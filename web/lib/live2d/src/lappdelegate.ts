@@ -10,6 +10,7 @@ import type { ResourceModel } from '@/lib/protocol';
 import * as LAppDefine from './lappdefine';
 import { LAppPal } from './lapppal';
 import { LAppSubdelegate } from './lappsubdelegate';
+import type { AvatarActivity } from './lappmodel';
 
 export class LAppDelegate {
   private readonly subdelegate = new LAppSubdelegate();
@@ -25,15 +26,20 @@ export class LAppDelegate {
     CubismFramework.startUp(option);
     CubismFramework.initialize();
     if (!this.subdelegate.initialize(this.canvas)) {
-      throw new Error('Live2D requires WebGL 2');
+      throw new Error('Live2D requires WebGL');
     }
 
     const { signal } = this.listeners;
     this.canvas.addEventListener('pointerdown', event => {
       this.subdelegate.onPointBegan(event.clientX, event.clientY);
+      this.subdelegate.getLive2DManager()?.onTap(event.clientX, event.clientY);
     }, { signal });
     document.addEventListener('pointermove', event => {
       this.subdelegate.onPointMoved(event.clientX, event.clientY);
+      this.subdelegate.onPointerHover(event.clientX, event.clientY);
+    }, { signal });
+    document.addEventListener('pointerleave', () => {
+      this.subdelegate.getLive2DManager()?.onDrag(0, 0);
     }, { signal });
     document.addEventListener('pointerup', event => {
       this.subdelegate.onPointEnded(event.clientX, event.clientY);
@@ -47,10 +53,11 @@ export class LAppDelegate {
     character: ResourceModel,
     signal: AbortSignal,
     getMouthOpen: () => number,
+    getActivity: () => AvatarActivity,
     onReady: () => void,
     onError: (error: Error) => void
   ): void {
-    this.subdelegate.getLive2DManager().changeCharacter(character, signal, getMouthOpen, onReady, onError);
+    this.subdelegate.getLive2DManager().changeCharacter(character, signal, getMouthOpen, getActivity, onReady, onError);
   }
 
   public run(onError: (error: Error) => void): void {

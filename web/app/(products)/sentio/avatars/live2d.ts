@@ -29,7 +29,7 @@ function loadCore() {
 }
 
 export async function mount(options: RendererOptions) {
-    const { container, character, signal, getMouthOpen, onReady, onError } = options;
+    const { container, character, signal, getMouthOpen, getActivity, onReady, onError } = options;
     if (!character.link || !/^[^/?#\\]+$/.test(character.name)) {
         throw new Error('Invalid Live2D character');
     }
@@ -54,6 +54,6 @@ export async function mount(options: RendererOptions) {
     }, { once: true });
 
     delegate.initialize();
-    delegate.changeCharacter(character, signal, getMouthOpen, onReady, onError);
+    delegate.changeCharacter(character, signal, getMouthOpen, getActivity, onReady, onError);
     delegate.run(onError);
 }

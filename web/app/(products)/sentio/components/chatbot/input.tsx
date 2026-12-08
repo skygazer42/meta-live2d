@@ -73,6 +73,12 @@ export const ChatInput = memo(function ChatInput({ postProcess, active = true, p
         return cancelMic;
     }, [active, cancelMic]);
 
+    useEffect(() => {
+        if (!active) return;
+        if (micState === 'recording') return player.setVoiceInput('Listening');
+        if (micState === 'transcribing') return player.setVoiceInput('Thinking');
+    }, [active, micState, player]);
+
     const handleStartRecord = useCallback(async () => {
         if (!active || !enableASR || recording.current || transcription.current) return;
         abort();
@@ -155,32 +161,31 @@ export const ChatInput = memo(function ChatInput({ postProcess, active = true, p
     const micBusy = micState === 'starting' || micState === 'transcribing';
     return (
         <form
-            className={clsx('flex items-center gap-2', project ? 'shrink-0 px-3 pb-3' : 'z-10 w-4/5 md:w-2/3 2xl:w-1/2')}
+            className={clsx('sentio-composer', project ? 'mx-3 mb-3 shrink-0' : 'sentio-main-composer z-10')}
             onSubmit={event => {
                 event.preventDefault();
                 if (!active || !message.trim() || micState !== 'idle') return;
                 chat(message.trim(), postProcess);
                 setMessage("");
             }}>
-            <Input
-                className="min-w-0 opacity-90"
-                startContent={enableASR && (
+            {enableASR && (
                     <button
                         type="button"
                         disabled={!active || micBusy}
                         aria-label={t(recordingNow ? 'stopRecording' : 'startRecording')}
-                        className={clsx('rounded focus-visible:outline focus-visible:outline-primary', recordingNow && 'text-danger')}
+                        className={clsx('sentio-composer-action', recordingNow && 'sentio-recording')}
+                        title={t(recordingNow ? 'stopRecording' : 'startRecording')}
                         onClick={() => recordingNow ? void handleStopRecord() : void handleStartRecord()}>
                         {micBusy ? <Spinner size="sm" /> : recordingNow
                             ? <StopCircleIcon className="size-5" aria-hidden="true" />
                             : <MicrophoneIcon className="size-5" aria-hidden="true" />}
                     </button>
                 )}
-                endContent={(chatting || playback === 'playing' || playback === 'blocked') && (
-                    <button type="button" onClick={abort} aria-label={t('stopReply')} className="rounded text-danger">
-                        <StopCircleIcon className="size-5" aria-hidden="true" />
-                    </button>
-                )}
+            <Input
+                className="min-w-0 flex-1"
+                classNames={{ inputWrapper: "sentio-composer-field bg-transparent shadow-none data-[hover=true]:bg-transparent group-data-[focus=true]:bg-transparent", innerWrapper: "sentio-composer-inner", input: "sentio-composer-input" }}
+                radius="none"
+                variant="flat"
                 type="text"
                 aria-label={t('chatMessage')}
                 placeholder={t(micState === 'transcribing' ? 'speech2text' : 'chatMessage')}
@@ -190,7 +195,12 @@ export const ChatInput = memo(function ChatInput({ postProcess, active = true, p
                 onValueChange={setMessage}
                 disabled={!active || micState !== 'idle'}
             />
-            <Button className="opacity-90" isIconOnly type="submit" color="primary" aria-label={t('sendMessage')}
+            {(chatting || playback === 'playing' || playback === 'blocked') && (
+                <button type="button" onClick={abort} aria-label={t('stopReply')} title={t('stopReply')} className="sentio-composer-action sentio-stop">
+                    <StopCircleIcon className="size-5" aria-hidden="true" />
+                </button>
+            )}
+            <Button className="sentio-send-button" isIconOnly type="submit" color="primary" aria-label={t('sendMessage')}
                 isDisabled={!active || !message.trim() || micState !== 'idle'}>
                 <PaperAirplaneIcon className="size-5" aria-hidden="true" />
             </Button>
@@ -230,6 +240,7 @@ type PcmFrame = {
 
 function useImmersiveTranscription(engine: string, settings: object, chat: (text: string) => void) {
     const t = useTranslations('Products.sentio');
+    const player = useSentioSpeech();
     const recognition = useRef<AbortController>();
     useEffect(() => {
         const session = new AbortController();
@@ -240,12 +251,17 @@ function useImmersiveTranscription(engine: string, settings: object, chat: (text
     return async (audio: Float32Array) => {
         const signal = recognition.current?.signal;
         if (!signal || signal.aborted) return;
+        const stopThinking = player.setVoiceInput('Thinking');
+        signal.addEventListener('abort', stopThinking, { once: true });
         try {
             const recording = convertFloat32ArrayToMp3(audio);
             const text = await api_asr_infer_file(engine, settings, recording, undefined, undefined, undefined, signal);
             if (!signal.aborted && text?.trim()) chat(text);
         } catch {
             if (!signal.aborted) addToast({ title: t('transcriptionError'), color: 'danger' });
+        } finally {
+            signal.removeEventListener('abort', stopThinking);
+            stopThinking();
         }
     };
 }
@@ -253,6 +269,8 @@ function useImmersiveTranscription(engine: string, settings: object, chat: (text
 // ChatVadInput 组件 - 支持唇动开关
 export const ChatVadInput = memo(function ChatVadInput() {
     const t = useTranslations('Products.sentio');
+    const player = useSentioSpeech();
+    useEffect(() => () => { player.setVoiceInput('Idle'); }, [player]);
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
     const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
     const { engine: asrEngine, settings: asrSettings } = useSentioAsrStore();
@@ -374,6 +392,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
                 : now;
             segStartAtRef.current = startTs;
             isRecordingRef.current = true;
+            player.setVoiceInput('Listening');
 
             // 重置并记录"开段是否观察到唇动"
             segSawLipRef.current = !!recentLip;
@@ -406,6 +425,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
             if (!timerOk || !allowSubmit) {
                 recordingRef.current = [];
                 isRecordingRef.current = false;
+                player.setVoiceInput('Idle');
                 // 这里明确打个日志，方便定位
                 console.log('[Submit Filter] Drop segment by lip gate:', {
                     face: hasFaceRef.current,
@@ -434,6 +454,11 @@ export const ChatVadInput = memo(function ChatVadInput() {
 
             console.log('[VAD Gate] Submitting audio, duration:', duration.toFixed(2), 's');
             handleSpeechEnd(fullAudio);
+        },
+        onVADMisfire: () => {
+            isRecordingRef.current = false;
+            recordingRef.current = [];
+            player.setVoiceInput('Idle');
         },
     });
 
@@ -496,7 +521,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
     }, [])
 
     return (
-        <div className='flex flex-col h-10 w-1/2 md:w-1/3 items-center relative'>
+        <div className='sentio-voice-input'>
             {/* 视频预览小窗口 - 使用 bindPreviewRef */}
             {visionEnabled && showPreview && visionConnected && (
                 <div className='absolute -top-36 right-0 w-32 h-24 rounded-lg overflow-hidden shadow-lg bg-black/80 border border-white/20 pointer-events-none'>
@@ -533,6 +558,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
 // ChatStreamInput 组件 - 支持唇动开关
 export const ChatStreamInput = memo(function ChatStreamInput() {
     const t = useTranslations('Products.sentio');
+    const player = useSentioSpeech();
     const canvasRef = useRef<HTMLCanvasElement | null>(null)
     const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
     const { chat, abort } = useChatWithAgent();
@@ -855,12 +881,14 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         }
                         break;
                     case WS_RECV_ACTION_TYPE.ENGINE_FINAL_OUTPUT:
+                        player.setVoiceInput('Idle');
                         runtime.deleteLastRecord();
                         runtime.chat(recvData);
                         isStreamingRef.current = false; // 重置流式状态
                         audioBufferRef.current = [];     // 清空缓冲
                         break;
                     case WS_RECV_ACTION_TYPE.ENGINE_STOPPED:
+                        player.setVoiceInput('Idle');
                         console.log('[ASR WS] Engine stopped');
                         setEngineLoading(true);
                         engineReady.current = false;
@@ -868,6 +896,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         pendingStartRef.current = false;
                         break;
                     case WS_RECV_ACTION_TYPE.ERROR:
+                        player.setVoiceInput('Idle');
                         console.error('[ASR WS] Error:', recvData);
                         setEngineLoading(true);
                         engineReady.current = false;
@@ -985,12 +1014,14 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                     vadActiveRef.current = true;
                     lastVoiceTsRef.current = now;
                     if (!wasActive) {
+                        player.setVoiceInput('Listening');
                         // 上升沿：给唇动 700ms 宽容期（可按 500~900 调整）
                        lipWarmupUntilRef.current = now + 700;
                         console.log('[VAD] Rising edge: lip warm-up until', lipWarmupUntilRef.current);
                     }
                 } else if (now - lastVoiceTsRef.current > VAD_OFF_WINDOW) {
                     vadActiveRef.current = false;
+                    if (wasActive) player.setVoiceInput(isStreamingRef.current || isFileRecRef.current ? 'Thinking' : 'Idle');
                 }
                 lastVadStateRef.current = vadActiveRef.current;
 
@@ -1019,6 +1050,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
 
         return () => {
             disposed = true;
+            player.setVoiceInput('Idle');
             audioRecoder.stop();
             asrWsClient.disconnect();
             !!drawId.current && cancelAnimationFrame(drawId.current);
@@ -1028,10 +1060,10 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                 handshakeTimerRef.current = null;
             }
         }
-    }, [RING_N, engine, flushBuffered, settings, t])
+    }, [RING_N, engine, flushBuffered, player, settings, t])
 
     return (
-        <div className='flex flex-col h-10 w-1/2 md:w-1/3 items-center relative'>
+        <div className='sentio-voice-input'>
             {/* 视频预览小窗口 - 使用 bindPreviewRef 和 hasFace state */}
             {visionEnabled && showPreview && visionConnected && (
                 <div className='absolute -top-36 right-0 w-32 h-24 rounded-lg overflow-hidden shadow-lg bg-black/80 border border-white/20 pointer-events-none'>

@@ -39,8 +39,8 @@ def test_config_exposes_only_widget_display_fields(appClient, monkeypatch):
     assert response.status_code == 200
     data = response.json()
     assert set(data) == {"character", "background", "asr_enable", "tts_enable", "type", "ext", "widget"}
-    assert data["character"]["resource_id"] == "lucky-kid"
-    assert data["ext"]["avatar_implementation"] == "webgl"
+    assert data["character"]["resource_id"] == "FREE_mochistar-42"
+    assert data["ext"]["avatar_implementation"] == "live2d"
     assert set(data["widget"]) == {"title", "welcome", "allowed_origins"}
     assert "private-api-key" not in response.text
     assert appClient.get(f"{WIDGET}/unknown/config").status_code == 404

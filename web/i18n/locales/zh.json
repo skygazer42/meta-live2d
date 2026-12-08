@@ -94,6 +94,18 @@
       "asrEnableTip": "请先打开语音识别开关",
       "thinking": "深度思考中",
       "loading": "加载中",
+      "studio": {
+        "title": "数字人工作室",
+        "controls": "工作室操作",
+        "immersiveMode": "免按键对话",
+        "noCharacter": "未选择角色",
+        "activity": { "Idle": "就绪", "Listening": "聆听中", "Thinking": "思考中", "Speaking": "说话中" },
+        "conversation": "对话记录",
+        "you": "你",
+        "thoughtProcess": "思考过程",
+        "composerHint": "Enter 发送消息",
+        "micShortcut": "语音输入"
+      },
       "widget": {
         "loading": "正在加载项目助手",
         "unavailable": "项目助手暂时不可用。",
@@ -113,6 +125,7 @@
         "retry": "重试"
       },
       "items": {
+        "more": "更多选项",
         "setting": "设置",
         "gallery": "模型/画廊",
         "publish": "发布/更新",
@@ -125,6 +138,19 @@
       },
       "settings": {
         "title": "设置",
+        "description": "调整数字人、语音和智能体配置。",
+        "autoSave": "设置更改后自动生效",
+        "enginesUnavailable": "暂无可用引擎",
+        "enginesUnavailableDescription": "引擎服务可能离线，或尚未配置兼容的引擎。请检查 {endpoint} 的连接和配置后重试。",
+        "retry": "重新连接",
+        "officialSite": "官方网站",
+        "configurationGuide": "配置指南",
+        "vision": {
+          "title": "视觉检测",
+          "enable": "启用视觉检测",
+          "description": "使用摄像头检测人脸和唇动。",
+          "help": "在“视觉检测”标签页中调整帧率和摄像头预览。"
+        },
         "switch": "开关",
         "selectEngine": "选择引擎",
         "engineConfig": "引擎配置",
@@ -148,6 +174,9 @@
       },
       "gallery": {
         "title": "画廊",
+        "description": "选择角色与背景，定制你的工作室。",
+        "selectionHint": "点选卡片，立即预览",
+        "selected": "已选择",
         "backgrounds": {
           "title": "背景",
           "enable": "启用",
@@ -159,6 +188,7 @@
         },
         "characters": {
           "title": "角色",
+          "empty": "该分类暂无角色。请选择其他类型，或在下方添加自定义模型。",
           "ip": "官方",
           "free": "免费",
           "custom": "自定义",

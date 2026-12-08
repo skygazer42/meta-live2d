@@ -1,0 +1,775 @@
+{
+  "version": 1,
+  "parameters": [
+    {
+      "id": "ParamAngleX",
+      "scale": 0.6,
+      "offset": 0,
+      "smoothMs": 140
+    },
+    {
+      "id": "ParamAngleY",
+      "scale": 0.6,
+      "offset": 0,
+      "smoothMs": 140
+    },
+    {
+      "id": "ParamAngleZ",
+      "scale": 0.65,
+      "offset": 0,
+      "smoothMs": 140
+    },
+    {
+      "id": "ParamBodyAngleX",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 280,
+      "spring": true,
+      "maxSpeed": 17
+    },
+    {
+      "id": "ParamBodyAngleY",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 280,
+      "spring": true,
+      "maxSpeed": 17
+    },
+    {
+      "id": "ParamBodyAngleZ",
+      "scale": 0.65,
+      "offset": 0,
+      "smoothMs": 180
+    },
+    {
+      "id": "ParamEyeBallX",
+      "scale": 0.55,
+      "offset": 0,
+      "smoothMs": 100
+    },
+    {
+      "id": "ParamEyeBallY",
+      "scale": 0.55,
+      "offset": 0,
+      "smoothMs": 100
+    },
+    {
+      "id": "ParamMouthOpenY",
+      "scale": 0.55,
+      "offset": 0,
+      "smoothMs": 55
+    },
+    {
+      "id": "ParamMouthForm",
+      "scale": 0.65,
+      "offset": 0,
+      "smoothMs": 100
+    },
+    {
+      "id": "Param2",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 220
+    },
+    {
+      "id": "Param3",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 220
+    },
+    {
+      "id": "Param4",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 280,
+      "spring": true,
+      "maxSpeed": 1.2
+    },
+    {
+      "id": "Param6",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 260
+    },
+    {
+      "id": "Param7",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 280,
+      "spring": true,
+      "maxSpeed": 1.2
+    },
+    {
+      "id": "Param8",
+      "scale": 1,
+      "offset": 0,
+      "smoothMs": 180
+    }
+  ],
+  "referenceImage": "editable/mochistar-reference.png",
+  "meshData": "reference-mesh.json",
+  "referenceFrame": {
+    "imageWidth": 1596,
+    "imageHeight": 2052,
+    "scale": 0.5458089668615984,
+    "origin": [
+      79.44444444444446,
+      50.0
+    ]
+  },
+  "groups": [
+    {
+      "name": "透明占位 / GAOGUANG",
+      "drawables": [
+        "GAOGUANG"
+      ],
+      "mesh": "GAOGUANG",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        79.99025341130613,
+        50.54508145669365
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 14
+    },
+    {
+      "name": "透明占位 / YNZHU",
+      "drawables": [
+        "YNZHU"
+      ],
+      "mesh": "YNZHU",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        79.9635154492214,
+        50.55673872327736
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 13
+    },
+    {
+      "name": "rightEye / YANBAI",
+      "drawables": [
+        "YANBAI"
+      ],
+      "mesh": "YANBAI",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        626.3450292397661,
+        478.46003898635473
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 12,
+      "eyeShape": {
+        "openParameter": "ParamEyeLOpen",
+        "gazeX": "ParamEyeBallX",
+        "gazeY": "ParamEyeBallY",
+        "gazePixels": 12,
+        "anchor": [
+          1002.0,
+          785.0
+        ]
+      },
+      "visibility": {
+        "parameter": "ParamEyeLOpen",
+        "min": 0.14,
+        "max": 0.35,
+        "invert": false
+      }
+    },
+    {
+      "name": "透明占位 / GAOGUANG2",
+      "drawables": [
+        "GAOGUANG2"
+      ],
+      "mesh": "GAOGUANG2",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        79.9840068849926,
+        50.455285786101285
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 17
+    },
+    {
+      "name": "透明占位 / YANZHU",
+      "drawables": [
+        "YANZHU"
+      ],
+      "mesh": "YANZHU",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        79.99060311421903,
+        50.60300418230838
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 16
+    },
+    {
+      "name": "leftEye / YANBAI2",
+      "drawables": [
+        "YANBAI2"
+      ],
+      "mesh": "YANBAI2",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        412.9337231968811,
+        478.46003898635473
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 15,
+      "eyeShape": {
+        "openParameter": "ParamEyeROpen",
+        "gazeX": "ParamEyeBallX",
+        "gazeY": "ParamEyeBallY",
+        "gazePixels": 12,
+        "anchor": [
+          611.0,
+          785.0
+        ]
+      },
+      "visibility": {
+        "parameter": "ParamEyeROpen",
+        "min": 0.14,
+        "max": 0.35,
+        "invert": false
+      }
+    },
+    {
+      "name": "mouthCover / ArtMesh0",
+      "drawables": [
+        "ArtMesh0"
+      ],
+      "mesh": "ArtMesh0",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        519.3664717348928,
+        553.7816764132554
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 18
+    },
+    {
+      "name": "mouth / ArtMesh1",
+      "drawables": [
+        "ArtMesh1"
+      ],
+      "mesh": "ArtMesh1",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        519.3664717348928,
+        553.7816764132554
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 19,
+      "visibility": {
+        "parameter": "ParamMouthOpenY",
+        "min": 0.045,
+        "max": 0.06,
+        "invert": true,
+        "step": true
+      }
+    },
+    {
+      "name": "tongue / SHETOU",
+      "drawables": [
+        "SHETOU"
+      ],
+      "mesh": "SHETOU",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0.0,
+      "pivot": [
+        519.3664717348928,
+        553.7816764132554
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 21,
+      "visibility": {
+        "parameter": "ParamMouthOpenY",
+        "min": 0.27,
+        "max": 0.48,
+        "invert": false
+      },
+      "mouthShape": {
+        "parameter": "ParamMouthOpenY",
+        "min": 0.045,
+        "max": 0.3,
+        "minHeight": 0.4,
+        "maxHeight": 1.65,
+        "width": 0.98,
+        "anchor": 0.25,
+        "response": 0.65,
+        "formParameter": "ParamMouthForm",
+        "formWidth": 0.1
+      }
+    },
+    {
+      "name": "openMouth / ZUI",
+      "drawables": [
+        "ZUI"
+      ],
+      "mesh": "ZUI",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0.0,
+      "pivot": [
+        519.3664717348928,
+        553.7816764132554
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 20,
+      "visibility": {
+        "parameter": "ParamMouthOpenY",
+        "min": 0.045,
+        "max": 0.06,
+        "invert": false,
+        "step": true
+      },
+      "mouthShape": {
+        "parameter": "ParamMouthOpenY",
+        "min": 0.045,
+        "max": 0.3,
+        "minHeight": 0.4,
+        "maxHeight": 1.65,
+        "width": 0.98,
+        "anchor": 0.25,
+        "response": 0.65,
+        "formParameter": "ParamMouthForm",
+        "formWidth": 0.1
+      }
+    },
+    {
+      "name": "上臂连接杆 / ArtMesh",
+      "drawables": [
+        "ArtMesh"
+      ],
+      "mesh": "ArtMesh",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        335.9294802244417,
+        777.6802561287418
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": -4,
+      "bone": {
+        "side": "left",
+        "part": "sleeve",
+        "bendRadius": 85
+      }
+    },
+    {
+      "name": "肘轴遮挡片 / ArtMesh2",
+      "drawables": [
+        "ArtMesh2"
+      ],
+      "mesh": "ArtMesh2",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        295.03898635477583,
+        808.6744639376218
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 7,
+      "bone": {
+        "side": "left",
+        "part": "elbow"
+      }
+    },
+    {
+      "name": "左侧原位接缝 / ArtMesh3",
+      "drawables": [
+        "ArtMesh3"
+      ],
+      "mesh": "ArtMesh3",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        301.8615984405458,
+        769.1033138401559
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 1,
+      "bone": {
+        "side": "left",
+        "part": "rest"
+      }
+    },
+    {
+      "name": "头盔与脸 / HEAD",
+      "drawables": [
+        "HEAD"
+      ],
+      "mesh": "HEAD",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        516.0916179337232,
+        357.0175438596491
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 11
+    },
+    {
+      "name": "上臂连接杆 / ArtMesh4",
+      "drawables": [
+        "ArtMesh4"
+      ],
+      "mesh": "ArtMesh4",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        690.9504840636079,
+        787.7079369570145
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": -3,
+      "bone": {
+        "side": "right",
+        "part": "sleeve",
+        "bendRadius": 85
+      }
+    },
+    {
+      "name": "躯干与双腿 / BODY",
+      "drawables": [
+        "BODY"
+      ],
+      "mesh": "BODY",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        516.0916179337232,
+        883.7231968810916
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 0
+    },
+    {
+      "name": "left plush ear / ArtMesh5",
+      "drawables": [
+        "ArtMesh5"
+      ],
+      "mesh": "ArtMesh5",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        326.4230019493177,
+        743.1773879142299
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 9,
+      "ear": {
+        "side": "left",
+        "pivot": [
+          421,
+          440
+        ],
+        "height": 350
+      }
+    },
+    {
+      "name": "左前臂与拳 / ArtMesh6",
+      "drawables": [
+        "ArtMesh6"
+      ],
+      "mesh": "ArtMesh6",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        277.3001949317739,
+        855.0682261208576
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 22,
+      "bone": {
+        "side": "left",
+        "part": "sleeve",
+        "bendRadius": 85
+      }
+    },
+    {
+      "name": "右前臂与拳 / ArtMesh7",
+      "drawables": [
+        "ArtMesh7"
+      ],
+      "mesh": "ArtMesh7",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        754.8830409356725,
+        855.0682261208576
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 23,
+      "bone": {
+        "side": "right",
+        "part": "sleeve",
+        "bendRadius": 85
+      }
+    },
+    {
+      "name": "right plush ear / JIEMAO",
+      "drawables": [
+        "JIEMAO"
+      ],
+      "mesh": "JIEMAO",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        730.3216374269006,
+        769.1033138401559
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 10,
+      "ear": {
+        "side": "right",
+        "pivot": [
+          1180,
+          440
+        ],
+        "height": 350
+      }
+    },
+    {
+      "name": "rightClosedEye / JIEMAO2",
+      "drawables": [
+        "JIEMAO2"
+      ],
+      "mesh": "JIEMAO2",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        626.3450292397661,
+        478.46003898635473
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 24,
+      "visibility": {
+        "parameter": "ParamEyeLOpen",
+        "min": 0.14,
+        "max": 0.35,
+        "invert": true
+      }
+    },
+    {
+      "name": "右肩甲 / ArtMesh8",
+      "drawables": [
+        "ArtMesh8"
+      ],
+      "mesh": "ArtMesh8",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        705.7602339181286,
+        743.1773879142299
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 10,
+      "bone": {
+        "side": "right",
+        "part": "pad"
+      }
+    },
+    {
+      "name": "leftClosedEye / xinhao4",
+      "drawables": [
+        "xinhao4"
+      ],
+      "mesh": "xinhao4",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        412.9337231968811,
+        478.46003898635473
+      ],
+      "follow": "HEAD",
+      "deformFollow": "HEAD",
+      "renderOrder": 25,
+      "visibility": {
+        "parameter": "ParamEyeROpen",
+        "min": 0.14,
+        "max": 0.35,
+        "invert": true
+      }
+    },
+    {
+      "name": "肘轴遮挡片 / xinhao3",
+      "drawables": [
+        "xinhao3"
+      ],
+      "mesh": "xinhao3",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        737.1442495126705,
+        808.6744639376218
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 8,
+      "bone": {
+        "side": "right",
+        "part": "elbow"
+      }
+    },
+    {
+      "name": "肩窝遮挡片 / xinhao2",
+      "drawables": [
+        "xinhao2"
+      ],
+      "mesh": "xinhao2",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        674.3762183235867,
+        737.719298245614
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 4,
+      "bone": {
+        "side": "right",
+        "part": "socket"
+      }
+    },
+    {
+      "name": "肩窝遮挡片 / xinhao1",
+      "drawables": [
+        "xinhao1"
+      ],
+      "mesh": "xinhao1",
+      "scaleX": 1,
+      "scaleY": 1,
+      "offsetX": 0,
+      "offsetY": 0,
+      "pivot": [
+        357.8070175438597,
+        737.719298245614
+      ],
+      "follow": "BODY",
+      "deformFollow": "BODY",
+      "renderOrder": 3,
+      "bone": {
+        "side": "left",
+        "part": "socket"
+      }
+    }
+  ],
+  "exclusiveDrawables": [],
+  "blendPoses": false,
+  "rig": {
+    "arms": {
+      "left": {
+        "shoulder": [
+          510.0,
+          1260.0
+        ],
+        "elbow": [
+          395.0,
+          1390.0
+        ],
+        "upperParameter": "ParamBodyAngleX",
+        "elbowParameter": "Param4",
+        "upperDegrees": 4.5,
+        "elbowDegrees": 160
+      },
+      "right": {
+        "shoulder": [
+          1090.0,
+          1260.0
+        ],
+        "elbow": [
+          1205.0,
+          1390.0
+        ],
+        "upperParameter": "ParamBodyAngleY",
+        "elbowParameter": "Param7",
+        "upperDegrees": -4.5,
+        "elbowDegrees": -160
+      }
+    }
+  },
+  "preview": {
+    "playbackSpeed": 1
+  }
+}
