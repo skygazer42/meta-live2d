@@ -12,7 +12,7 @@ import clsx from 'clsx';
 
 const ChatThink = memo(function ChatThink({message, thinking}: {message: string, thinking: boolean}) {
     const t = useTranslations('Products.sentio');
-    const { showThink } = useSentioBasicStore();
+    const showThink = useSentioBasicStore(state => state.showThink);
     if (!showThink) return thinking ? (
         <div className="sentio-thinking" role="status"><Spinner color="primary" size="sm" /><span>{t('thinking')}</span></div>
     ) : null;
@@ -29,57 +29,48 @@ const ChatThink = memo(function ChatThink({message, thinking}: {message: string,
 
 ChatThink.displayName = 'ChatThink';
 
+const MessageRow = memo(function MessageRow({ message, thinking }: { message: ChatMessage; thinking: boolean }) {
+    const t = useTranslations('Products.sentio');
+    const human = message.role === CHAT_ROLE.HUMAN;
+    return (
+        <div>
+            <div className={clsx("sentio-message-row flex flex-col gap-2 items-start", human && "justify-end")}>
+                <div className={clsx("sentio-message-author flex items-center gap-2", human && "self-end")}>
+                    {human ? <UserIcon className="size-3.5" aria-hidden="true" /> : <SparklesIcon className="size-3.5 text-primary" aria-hidden="true" />}
+                    <span>{human ? t('studio.you') : t('enTitle')}</span>
+                </div>
+                <Card className={clsx("sentio-message max-w-full", human && "sentio-message-human self-end")} shadow="none">
+                    <CardBody className="flex flex-col gap-3 px-4 py-3">
+                        {!human && message.think && <ChatThink message={message.think} thinking={thinking} />}
+                        <Markdown className="sentio-prose" remarkPlugins={[remarkGfm]}>{message.content.replace(/\\n/g, "  \n")}</Markdown>
+                        {message.actions?.map(action => (
+                            <a key={action.actionId} href={action.url} target="_blank" rel="noreferrer"
+                                className="sentio-message-link self-start rounded-lg px-3 py-2 text-sm font-medium">
+                                {action.label}
+                            </a>
+                        ))}
+                    </CardBody>
+                </Card>
+            </div>
+        </div>
+    );
+});
+
 export const ChatRecord = ({ className }: { className?: string }) => {
     const t = useTranslations('Products.sentio');
     const chatbotRef = useRef<HTMLDivElement>(null);
     const chatRecord = useChatRecordStore(state => state.chatRecord);
     useEffect(() => {
-        // 聊天滚动条到底部
-        chatbotRef.current.scrollTop = chatbotRef.current.scrollHeight + 100;
+        const log = chatbotRef.current;
+        if (log) log.scrollTop = log.scrollHeight;
     }, [chatRecord]);
 
     return (
         <div className={clsx('sentio-records flex flex-col w-full space-y-4 p-3 overflow-y-auto z-10', className)} ref={chatbotRef} role="log" aria-label={t('studio.conversation')} aria-live="polite">
-            {
-                chatRecord.map((message: ChatMessage, index: number) => (
-                    <div key={index}>
-                        <div className={clsx(
-                            "sentio-message-row flex flex-col gap-2 items-start",
-                            message.role == CHAT_ROLE.HUMAN ? "justify-end" : ""
-                        )}>
-                            <div className={clsx(
-                                "sentio-message-author flex items-center gap-2",
-                                message.role == CHAT_ROLE.HUMAN ? "self-end" : ""
-                            )}>
-                                {message.role == CHAT_ROLE.HUMAN ? <UserIcon className='size-3.5' aria-hidden="true" /> : <SparklesIcon className='size-3.5 text-primary' aria-hidden="true" />}
-                                <span>{message.role == CHAT_ROLE.HUMAN ? t('studio.you') : t('enTitle')}</span>
-                            </div>
-                            <Card className={clsx(
-                                "sentio-message max-w-full",
-                                message.role == CHAT_ROLE.HUMAN ? "sentio-message-human self-end" : ""
-                                )}
-                                shadow="none"
-                            >
-                                <CardBody className='flex flex-col gap-3 px-4 py-3'>
-                                    {/* 思考内容展示 */
-                                        message.role == CHAT_ROLE.AI &&
-                                        message.think && <ChatThink message={message.think} thinking={message.content.length == 0 && index == chatRecord.length - 1}/>
-                                    }
-                                    {/* 回复内容展示 */}
-                                    {/*这里将\n替换为 两个空格 + \n 是为了兼容Markdown的语法 */}
-                                    <Markdown className="sentio-prose" remarkPlugins={[remarkGfm]}>{message.content.replace(/\\n/g, "  \n")}</Markdown>
-                                    {message.actions?.map(action => (
-                                        <a key={action.actionId} href={action.url} target="_blank" rel="noreferrer"
-                                            className="sentio-message-link self-start rounded-lg px-3 py-2 text-sm font-medium">
-                                            {action.label}
-                                        </a>
-                                    ))}
-                                </CardBody>
-                            </Card>
-                        </div>
-                    </div>
-                ))
-            }
+            {chatRecord.map((message, index) => (
+                <MessageRow key={index} message={message}
+                    thinking={!message.content && index === chatRecord.length - 1} />
+            ))}
         </div>
     )
 }

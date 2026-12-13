@@ -75,8 +75,9 @@ class TtsInput(SessionInput):
     text: str = Field(min_length=1, max_length=4000)
 
 
-def get_project(app_id: str) -> dict:
-    project = _load_app_configs().get(app_id)
+async def get_project(app_id: str) -> dict:
+    projects = await asyncio.to_thread(_load_app_configs)
+    project = projects.get(app_id)
     if not project or not project.get("widget"):
         raise HTTPException(404, "Unknown project")
     return project
@@ -107,7 +108,7 @@ def display_fields(values: dict, keys: tuple[str, ...]) -> dict:
 
 @router.get("/config")
 async def get_widget_config(app_id: str, response: Response):
-    project = get_project(app_id)
+    project = await get_project(app_id)
     widget = project["widget"]
     welcome = widget["welcome"]
     if widget.get("docs_demo") and not project_engine(project, "agent")[2]:
@@ -130,7 +131,7 @@ async def get_widget_config(app_id: str, response: Response):
 
 @router.post("/session")
 async def create_widget_session(app_id: str, response: Response):
-    get_project(app_id)
+    await get_project(app_id)
     now = monotonic()
     while sessions:
         oldest = next(iter(sessions.values()))
@@ -247,7 +248,7 @@ def widget_user(session_id: str) -> UserDesc:
 
 @router.post("/chat")
 async def chat_with_project(app_id: str, payload: ChatInput):
-    project = get_project(app_id)
+    project = await get_project(app_id)
     session = get_session(app_id, payload.sessionId)
     widget = project["widget"]
     if payload.pageId and payload.pageId not in widget.get("page_ids", []):
@@ -258,7 +259,7 @@ async def chat_with_project(app_id: str, payload: ChatInput):
             reply: list[str] = []
             continuation = session.conversation_id
             try:
-                knowledge = load_knowledge(widget)
+                knowledge = await asyncio.to_thread(load_knowledge, widget)
                 async with aclosing(agent_events(project, payload, session, knowledge)) as events:
                     while True:
                         event = await asyncio.wait_for(anext(events), PROVIDER_TIMEOUT)
@@ -303,7 +304,7 @@ async def transcribe_project_audio(
     file: UploadFile,
     sessionId: str = Form(min_length=1, max_length=128),
 ):
-    project = get_project(app_id)
+    project = await get_project(app_id)
     get_session(app_id, sessionId)
     engine, parameters, configured = project_engine(project, "asr")
     if not project.get("asr_enable") or not configured:
@@ -335,7 +336,7 @@ async def transcribe_project_audio(
 
 @router.post("/tts")
 async def synthesize_project_audio(app_id: str, payload: TtsInput):
-    project = get_project(app_id)
+    project = await get_project(app_id)
     get_session(app_id, payload.sessionId)
     engine, parameters, configured = project_engine(project, "tts")
     if not project.get("tts_enable") or not configured:

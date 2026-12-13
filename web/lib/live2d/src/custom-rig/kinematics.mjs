@@ -27,19 +27,35 @@ export function armMatrices(shoulder,elbow,upper,bend){
   };
 }
 
-export function bendSleevePoint(point,shoulder,elbow,bend,radius){
-  if(bend===0)return point;
+// The sleeve mesh and joint axis stay fixed in reference space throughout the motion.
+export function prepareSleeve(points,shoulder,elbow,radius){
   const dx=elbow[0]-shoulder[0],dy=elbow[1]-shoulder[1];
   const length=Math.hypot(dx,dy),ux=dx/length,uy=dy/length;
-  const x=point[0]-elbow[0],y=point[1]-elbow[1];
-  const along=x*ux+y*uy,across=-x*uy+y*ux;
-  if(along<=-radius)return point;
-  const angle=bend*Math.PI/180;
-  const arc=Math.min(along+radius,2*radius),theta=angle*arc/(2*radius);
-  const c=Math.cos(theta),s=Math.sin(theta),r=2*radius/angle;
-  const a=-radius+r*s+Math.max(0,along-radius)*c-across*s;
-  const b=r*(1-c)+Math.max(0,along-radius)*s+across*c;
-  return [elbow[0]+a*ux-b*uy,elbow[1]+a*uy+b*ux];
+  const bent=points.map(p=>p.slice());
+  const vertices=[];
+  for(let i=0;i<points.length;i++){
+    const x=points[i][0]-elbow[0],y=points[i][1]-elbow[1];
+    const along=x*ux+y*uy;
+    if(along<=-radius)continue;
+    vertices.push({out:bent[i],across:-x*uy+y*ux,arc:Math.min(along+radius,2*radius),tail:Math.max(0,along-radius)});
+  }
+  return bend=>{
+    if(bend===0)return points;
+    const angle=bend*Math.PI/180,r=2*radius/angle;
+    for(const {out,across,arc,tail} of vertices){
+      const theta=angle*arc/(2*radius);
+      const c=Math.cos(theta),s=Math.sin(theta);
+      const a=-radius+r*s+tail*c-across*s;
+      const b=r*(1-c)+tail*s+across*c;
+      out[0]=elbow[0]+a*ux-b*uy;
+      out[1]=elbow[1]+a*uy+b*ux;
+    }
+    return bent;
+  };
+}
+
+export function bendSleevePoint(point,shoulder,elbow,bend,radius){
+  return prepareSleeve([point],shoulder,elbow,radius)(bend)[0];
 }
 
 export function advanceSpring(state,target,seconds,omega,maxSpeed){

@@ -127,12 +127,10 @@ class EdgeApiTts(BaseTTSEngine):
             volume=volume,
             pitch=pitch
         )
-        data = b''
+        data = bytearray()
         async for message in communicate.stream():
             if message["type"] == "audio":
-                data += message["data"]
-        # mp3 -> wav
-        # data = mp3ToWav(data)
+                data.extend(message["data"])
         message = AudioMessage(
             data=base64.b64encode(data).decode('utf-8'),
             sampleRate=16000,

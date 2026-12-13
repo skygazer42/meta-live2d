@@ -23,7 +23,7 @@ export function useAppConfig() {
     const { sound, setSound, showThink, setShowThink, lipFactor, setLipFactor } = useSentioBasicStore();
     const { chatMode, setChatMode } = useSentioChatModeStore();
     const { theme, setTheme } = useSentioThemeStore();
-    const { clearChatRecord } = useChatRecordStore();
+    const clearChatRecord = useChatRecordStore(state => state.clearChatRecord);
     
     const setCurrentTheme = (theme: APP_TYPE) => {
         setTheme(theme);

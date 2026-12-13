@@ -173,6 +173,14 @@
 .sentio-custom-panel [data-slot="description"] { overflow-wrap: anywhere; line-height: 1.6; }
 .sentio-brand:focus-visible, .sentio-composer-action:focus-visible, .sentio-message-link:focus-visible, .sentio-thought summary:focus-visible, .sentio-custom-models summary:focus-visible { outline: 2px solid var(--sentio-accent); outline-offset: 4px; }
 
+@media (min-width: 768px) {
+  .sentio-shell .sentio-avatar-visual {
+    top: max(0px, calc(110px - 8dvh));
+    bottom: max(0px, calc(132px - 8dvh));
+    height: auto;
+  }
+}
+
 @media (max-width: 1023px) {
   .sentio-mode-label { display: none; }
   .sentio-conversation > .sentio-records { width: 32%; }

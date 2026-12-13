@@ -14,7 +14,7 @@ function ChatModeSwitch() {
     const t = useTranslations('Products.sentio');
     const { chatMode, setChatMode } = useSentioChatModeStore();
     const { enable } = useSentioAsrStore();
-    const { clearChatRecord } = useChatRecordStore();
+    const clearChatRecord = useChatRecordStore(state => state.clearChatRecord);
     const onSelect = (isSelected: boolean) => {
         if (enable) {
             setChatMode(isSelected ? CHAT_MODE.IMMSERSIVE : CHAT_MODE.DIALOGUE)

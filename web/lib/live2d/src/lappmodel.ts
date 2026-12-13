@@ -61,34 +61,40 @@ export class LAppModel extends CubismUserModel {
 
     const modelFile = setting.getModelFileName();
     if (!modelFile) throw new Error('Live2D model file is missing');
-    const model = await this.fetchAsset(modelFile);
+    // Fetch independent assets together. Only bind textures after the renderer is initialized.
+    const textureManager = this._subdelegate.getTextureManager();
+    const textureFiles = Array.from({ length: setting.getTextureCount() }, (_, i) => setting.getTextureFileName(i));
+    const physicsFile = setting.getPhysicsFileName();
+    const poseFile = setting.getPoseFileName();
+    const userDataFile = setting.getUserDataFile();
+    const groups = Array.from({ length: setting.getMotionGroupCount() }, (_, i) => setting.getMotionGroupName(i));
+    const motions = groups.flatMap(group => Array.from({ length: setting.getMotionCount(group) }, (_, index) => ({
+      group, index, file: setting.getMotionFileName(group, index),
+    })));
+    const expressions = Array.from({ length: setting.getExpressionCount() }, (_, i) => i);
+    const [model, textures, rig, physics, pose, userData, motionData, expressionData] = await Promise.all([
+      this.fetchAsset(modelFile),
+      Promise.all(textureFiles.map(path => path ? textureManager.load(dir + path, this.signal) : null)),
+      this.useRobotAppearance ? Promise.all([
+        this.fetchAsset('appearance.json'), this.fetchAsset('reference-mesh.json'),
+      ]) : null,
+      physicsFile ? this.fetchAsset(physicsFile) : null,
+      poseFile ? this.fetchAsset(poseFile) : null,
+      userDataFile ? this.fetchAsset(userDataFile) : null,
+      Promise.all(motions.map(({ file }) => this.fetchAsset(file))),
+      Promise.all(expressions.map(i => this.fetchAsset(setting.getExpressionFileName(i)))),
+    ]);
     this.signal.throwIfAborted();
     this.loadModel(model, this._mocConsistency);
     if (!this._model) throw new Error('Live2D model could not be initialized');
 
-    const expressions = Array.from({ length: setting.getExpressionCount() }, (_, index) => index);
-    await Promise.all(expressions.map(async index => {
+    expressionData.forEach((data, index) => {
       const name = setting.getExpressionName(index);
-      const data = await this.fetchAsset(setting.getExpressionFileName(index));
-      this.signal.throwIfAborted();
       this._expressions.setValue(name, this.loadExpression(data, data.byteLength, name));
-    }));
-
-    const physicsFile = setting.getPhysicsFileName();
-    if (physicsFile) {
-      const data = await this.fetchAsset(physicsFile);
-      this.loadPhysics(data, data.byteLength);
-    }
-    const poseFile = setting.getPoseFileName();
-    if (poseFile) {
-      const data = await this.fetchAsset(poseFile);
-      this.loadPose(data, data.byteLength);
-    }
-    const userDataFile = setting.getUserDataFile();
-    if (userDataFile) {
-      const data = await this.fetchAsset(userDataFile);
-      this.loadUserData(data, data.byteLength);
-    }
+    });
+    if (physics) this.loadPhysics(physics, physics.byteLength);
+    if (pose) this.loadPose(pose, pose.byteLength);
+    if (userData) this.loadUserData(userData, userData.byteLength);
 
     const eyeBlinkCount = setting.getEyeBlinkParameterCount();
     if (eyeBlinkCount && !this.useRobotAppearance) this._eyeBlink = CubismEyeBlink.create(setting);
@@ -99,11 +105,8 @@ export class LAppModel extends CubismUserModel {
       this._lipSyncIds.pushBack(setting.getLipSyncParameterId(i));
     }
 
-    if (this.useRobotAppearance) {
-      const [appearance, mesh] = await Promise.all([
-        this.fetchAsset('appearance.json'),
-        this.fetchAsset('reference-mesh.json'),
-      ]);
+    if (rig) {
+      const [appearance, mesh] = rig;
       const text = new TextDecoder();
       this.robotAppearance = createRobotAppearance(
         this._model.getModel(), JSON.parse(text.decode(appearance)), JSON.parse(text.decode(mesh))
@@ -115,25 +118,17 @@ export class LAppModel extends CubismUserModel {
     setting.getLayoutMap(layout);
     this._modelMatrix.setupFromLayout(layout);
 
-    const groups = Array.from({ length: setting.getMotionGroupCount() }, (_, index) => setting.getMotionGroupName(index));
-    await Promise.all(groups.map(group => this.preLoadMotionGroup(group)));
-    this.signal.throwIfAborted();
+    motions.forEach(({ group, index }, i) => this.registerMotion(group, index, motionData[i]));
     this._model.saveParameters();
     this._motionManager.stopAllMotions();
 
-    const textureManager = this._subdelegate.getTextureManager();
     this.createRenderer();
     const renderer = this.getRenderer();
     renderer.startUp(this._subdelegate.getGlManager().getGl());
     renderer.setIsPremultipliedAlpha(true);
-    const textures = Array.from({ length: setting.getTextureCount() }, (_, index) => index);
-    await Promise.all(textures.map(async index => {
-      const path = setting.getTextureFileName(index);
-      if (!path) return;
-      const texture = await textureManager.load(dir + path, this.signal);
-      this.signal.throwIfAborted();
-      renderer.bindTexture(index, texture);
-    }));
+    textures.forEach((texture, index) => {
+      if (texture) renderer.bindTexture(index, texture);
+    });
     this._initialized = true;
   }
 
@@ -477,21 +472,16 @@ export class LAppModel extends CubismUserModel {
    *
    * @param group モーションデータのグループ名
    */
-  private async preLoadMotionGroup(group: string): Promise<void> {
-    const indices = Array.from({ length: this._modelSetting.getMotionCount(group) }, (_, index) => index);
-    await Promise.all(indices.map(async index => {
-      const name = `${group}_${index}`;
-      const data = await this.fetchAsset(this._modelSetting.getMotionFileName(group, index));
-      this.signal.throwIfAborted();
-      const motion = this.loadMotion(data, data.byteLength, name, null, null, this._modelSetting, group, index);
-      if (!motion) throw new Error(`Could not create Live2D motion ${name}`);
-      if (this.useRobotAppearance) {
-        motion.setIsLoop(group !== 'Greeting');
-        motion.setIsLoopFadeIn(false);
-      }
-      motion.setEffectIds(this._eyeBlinkIds, this._lipSyncIds);
-      this._motions.setValue(name, motion);
-    }));
+  private registerMotion(group: string, index: number, data: ArrayBuffer): void {
+    const name = `${group}_${index}`;
+    const motion = this.loadMotion(data, data.byteLength, name, null, null, this._modelSetting, group, index);
+    if (!motion) throw new Error(`Could not create Live2D motion ${name}`);
+    if (this.useRobotAppearance) {
+      motion.setIsLoop(group !== 'Greeting');
+      motion.setIsLoopFadeIn(false);
+    }
+    motion.setEffectIds(this._eyeBlinkIds, this._lipSyncIds);
+    this._motions.setValue(name, motion);
   }
 
   public override release(): void {
@@ -520,7 +510,8 @@ export class LAppModel extends CubismUserModel {
       this._subdelegate.getFrameBuffer(),
       viewport
     );
-    this.getRenderer().drawModel();
+    // This canvas belongs exclusively to Cubism. No other renderer needs its GL state restored.
+    this.getRenderer().doDrawModel();
   }
 
   /**

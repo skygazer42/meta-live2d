@@ -4,12 +4,16 @@ import { memo } from "react";
 import { useTranslations } from "next-intl";
 import { CHAT_MODE, APP_TYPE, IFER_TYPE } from "@/lib/protocol";
 import { ChatRecord } from "./record";
-import { ChatInput, ChatVadInput, ChatStreamInput } from "./input";
+import dynamic from "next/dynamic";
+import { ChatInput } from "./input";
 import { 
     useSentioChatModeStore, 
     useSentioThemeStore,
     useSentioAsrStore
 } from "@/lib/store/sentio";
+
+const ChatVadInput = dynamic(() => import("./immersive").then(module => module.ChatVadInput), { ssr: false });
+const ChatStreamInput = dynamic(() => import("./immersive").then(module => module.ChatStreamInput), { ssr: false });
 
 function FreedomChatBot() {
     const t = useTranslations('Products.sentio');

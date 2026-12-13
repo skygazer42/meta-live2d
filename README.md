@@ -200,14 +200,18 @@ web/public/sentio/characters/custom/<ModelName>/
 # 后端测试
 pytest
 
-# 前端全量单元测试（54 项：角色/挂件、语音播放、软袖与耳动绑定、回归检查）
-cd web && node --test tests/*.test.mjs
+# 前端单元测试、类型和代码规范检查
+cd web
+node --test tests/*.test.mjs
+npx tsc --noEmit
+npm run lint
 
-# 前端类型检查与代码规范检查
-cd web && npx tsc --noEmit && npm run lint
+# 对照基线，验证流式历史记录和角色逐帧更新
+node scripts/benchmark-stream.mjs a852833
+node scripts/benchmark-rig.mjs a852833
 ```
 
-更多测试说明见 [`test/README.md`](./test/README.md)。
+更多测试说明见 [`test/README.md`](./test/README.md)。[性能报告](./docs/performance.md) 记录了浏览器复测步骤、数据范围和已知限制。
 
 ## 文档索引
 

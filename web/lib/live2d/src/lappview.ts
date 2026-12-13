@@ -10,7 +10,6 @@ import { CubismViewMatrix } from '@framework/math/cubismviewmatrix';
 
 import * as LAppDefine from './lappdefine';
 import { LAppPal } from './lapppal';
-import { LAppSprite } from './lappsprite';
 import { TouchManager } from './touchmanager';
 import { LAppSubdelegate } from './lappsubdelegate';
 
@@ -22,10 +21,6 @@ export class LAppView {
    * コンストラクタ
    */
   public constructor() {
-    this._programId = null;
-    // this._back = null;
-    // this._gear = null;
-
     // タッチ関係のイベント管理
     this._touchManager = new TouchManager();
 
@@ -82,91 +77,18 @@ export class LAppView {
     this._viewMatrix = null;
     this._touchManager = null;
     this._deviceToScreen = null;
-
-    // this._gear.release();
-    // this._gear = null;
-
-    // this._back.release();
-    // this._back = null;
-
-    this._subdelegate?.getGlManager().getGl().deleteProgram(this._programId);
-    this._programId = null;
+    this._subdelegate = null;
   }
 
   /**
    * 描画する。
    */
   public render(): void {
-    this._subdelegate.getGlManager().getGl().useProgram(this._programId);
-
-    // if (this._back) {
-    //   this._back.render(this._programId);
-    // }
-    // if (this._gear) {
-    //   this._gear.render(this._programId);
-    // }
-
-    this._subdelegate.getGlManager().getGl().flush();
-
     const lapplive2dmanager = this._subdelegate.getLive2DManager();
     if (lapplive2dmanager != null) {
       lapplive2dmanager.setViewMatrix(this._viewMatrix);
 
       lapplive2dmanager.onUpdate();
-    }
-  }
-
-  /**
-   * 画像の初期化を行う。
-   */
-  public initializeSprite(): void {
-    const width: number = this._subdelegate.getCanvas().width;
-    const height: number = this._subdelegate.getCanvas().height;
-    const textureManager = this._subdelegate.getTextureManager();
-    // const resourcesPath = LAppDefine.ResourcesPath;
-
-    // let imageName = '';
-
-    // 背景画像初期化
-    // imageName = LAppDefine.BackImageName;
-
-    // 非同期なのでコールバック関数を作成
-    // const initBackGroundTexture = (textureInfo: TextureInfo): void => {
-    //   const x: number = width * 0.5;
-    //   const y: number = height * 0.5;
-
-    //   const fwidth = textureInfo.width * 2.0;
-    //   const fheight = height * 0.95;
-    //   this._back = new LAppSprite(x, y, fwidth, fheight, textureInfo.id);
-    //   this._back.setSubdelegate(this._subdelegate);
-    // };
-
-    // textureManager.createTextureFromPngFile(
-    //   resourcesPath + imageName,
-    //   false,
-    //   initBackGroundTexture
-    // );
-
-    // 歯車画像初期化
-    // imageName = LAppDefine.GearImageName;
-    // const initGearTexture = (textureInfo: TextureInfo): void => {
-    //   const x = width - textureInfo.width * 0.5;
-    //   const y = height - textureInfo.height * 0.5;
-    //   const fwidth = textureInfo.width;
-    //   const fheight = textureInfo.height;
-    //   this._gear = new LAppSprite(x, y, fwidth, fheight, textureInfo.id);
-    //   this._gear.setSubdelegate(this._subdelegate);
-    // };
-
-    // textureManager.createTextureFromPngFile(
-    //   resourcesPath + imageName,
-    //   false,
-    //   initGearTexture
-    // );
-
-    // シェーダーを作成
-    if (this._programId == null) {
-      this._programId = this._subdelegate.createShader();
     }
   }
 
@@ -273,9 +195,6 @@ export class LAppView {
   _touchManager: TouchManager; // タッチマネージャー
   _deviceToScreen: CubismMatrix44; // デバイスからスクリーンへの行列
   _viewMatrix: CubismViewMatrix; // viewMatrix
-  _programId: WebGLProgram | null; // シェーダID
-  // _back: LAppSprite; // 背景画像
-  // _gear: LAppSprite; // ギア画像
   _changeModel: boolean; // モデル切り替えフラグ
   _isClick: boolean; // クリック中
   private _subdelegate: LAppSubdelegate;

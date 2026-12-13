@@ -4,54 +4,47 @@
 @Author  :   一力辉
 '''
 
-from typing import AsyncGenerator
-from digitalHuman.protocol import *
+from typing import AsyncIterable, AsyncIterator, Tuple
 
-# 很多先进的 Agent 模型，在生成最终答案时，会先把它的“思考过程”也通过流式的方式发送出来，并用特殊的标签（比如 <think>...</think>）包裹。这个函数就是用来**分离“思考过程”和“最终文本”**的。
+from digitalHuman.protocol import EVENT_TYPE, eventStreamResponse
+
 __all__ = ['resonableStreamingParser']
 
-async def resonableStreamingParser(generator: AsyncGenerator[str, None]):
-    chunkBuffer: str = ""
-    thinkFlag = False
-    async for eventType, chunk in generator:
-        # 只有text做解析
-        if eventType != EVENT_TYPE.TEXT: 
-            yield eventStreamResponse(eventType, chunk)
+
+async def resonableStreamingParser(
+    generator: AsyncIterable[Tuple[EVENT_TYPE, str]],
+) -> AsyncIterator[str]:
+    """Forward text immediately, retaining only a possible split tag."""
+    pending = ""
+    kind = EVENT_TYPE.TEXT
+    async for event, chunk in generator:
+        if event != EVENT_TYPE.TEXT:
+            if event in (EVENT_TYPE.DONE, EVENT_TYPE.ERROR) and pending:
+                yield eventStreamResponse(kind, pending)
+                pending = ""
+            yield eventStreamResponse(event, chunk)
             continue
-        chunkBuffer += chunk
-        # 缓存10个字符
-        if len(chunkBuffer) < 10:
-            continue
-        if not thinkFlag and '<think>' in chunkBuffer:
-            # 开始标志位判断
-            thinkFlag = True
-            textContent, thinkContent = chunkBuffer.split('<think>')
-            if thinkContent: yield eventStreamThink(thinkContent)
-            if textContent: yield eventStreamText(textContent)
-            chunkBuffer = ""
-            continue
-        if thinkFlag and '</think>' in chunkBuffer:
-            # 结束标志位判断
-            thinkFlag = False
-            thinkContent, textContent = chunkBuffer.split('</think>')
-            if thinkContent: yield eventStreamThink(thinkContent)
-            if textContent: yield eventStreamText(textContent)
-            chunkBuffer = ""
-            continue
-        chunkBuffer, content = chunkBuffer[-10:], chunkBuffer[:-10]
-        if thinkFlag:
-            yield eventStreamThink(content)
-        else:
-            yield eventStreamText(content)
-    if chunkBuffer:
-        if thinkFlag:
-            # 结束标志位判断
-            if '</think>' in chunkBuffer:
-                thinkFlag = False
-                thinkContent, textContent = content.split('</think>')
-                yield eventStreamThink(thinkContent)
-                yield eventStreamText(textContent)
-            else:
-                yield eventStreamThink(chunkBuffer)
-        else:
-            yield eventStreamText(chunkBuffer)
+
+        text = pending + chunk
+        pending = ""
+        start = 0
+        while start < len(text):
+            marker = "<think>" if kind == EVENT_TYPE.TEXT else "</think>"
+            position = text.find(marker, start)
+            if position < 0:
+                # Only the last '<' can begin a partial marker.
+                tail = text.rfind("<", max(start, len(text) - len(marker) + 1))
+                end = len(text)
+                if tail >= 0 and marker.startswith(text[tail:]):
+                    pending = text[tail:]
+                    end = tail
+                if start < end:
+                    yield eventStreamResponse(kind, text[start:end])
+                break
+            if position > start:
+                yield eventStreamResponse(kind, text[start:position])
+            kind = EVENT_TYPE.THINK if kind == EVENT_TYPE.TEXT else EVENT_TYPE.TEXT
+            start = position + len(marker)
+
+    if pending:
+        yield eventStreamResponse(kind, pending)

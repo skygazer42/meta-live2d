@@ -1,5 +1,7 @@
+import asyncio
 import io
 import json
+import threading
 import wave
 from contextlib import aclosing
 
@@ -10,9 +12,42 @@ from digitalHuman.agent import AgentPool
 from digitalHuman.core import OpenaiLLM
 from digitalHuman.engine import EnginePool
 from digitalHuman.protocol import AudioMessage, ENGINE_TYPE, TextMessage, UserDesc
+from digitalHuman.server.api.widget import widget_api_v0 as widget_api
 
 
 WIDGET = "/adh/widget/v0"
+
+
+@pytest.mark.asyncio
+async def test_slow_document_read_does_not_block_a_second_project(monkeypatch):
+    docs_demo(monkeypatch)
+    started = asyncio.Event()
+    release = threading.Event()
+    loop = asyncio.get_running_loop()
+    original = widget_api.load_knowledge
+
+    def delayed_read(widget):
+        loop.call_soon_threadsafe(started.set)
+        if not release.wait(5):
+            raise TimeoutError("A different project could not run while waiting for documents")
+        return original(widget)
+
+    monkeypatch.setattr(widget_api, "load_knowledge", delayed_read)
+    session = await widget_api.create_widget_session("meta-live2d", widget_api.Response())
+    payload = widget_api.ChatInput(sessionId=session["sessionId"], message="Docker")
+    response = await widget_api.chat_with_project("meta-live2d", payload)
+    async with aclosing(response.body_iterator) as stream:
+        first = asyncio.create_task(anext(stream))
+        try:
+            await asyncio.wait_for(started.wait(), timeout=2)
+            assert not first.done()
+            config = await asyncio.wait_for(widget_api.get_project("demo"), timeout=2)
+            assert config["widget"]
+        finally:
+            release.set()
+            event = await first
+        assert "event: TEXT" in event
+        assert "Docker" in event
 
 
 def create_session(client, app_id):

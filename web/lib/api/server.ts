@@ -222,7 +222,9 @@ export function api_agent_stream(
 ){
     const path = `${AGENT_PATH}/engine`
     const url = getHost() + path;
+    let finished = false;
     fetchEventSource(url, {
+        openWhenHidden: true,
         method: "POST",
         headers: {
             'Content-Type': 'application/json',
@@ -238,11 +240,17 @@ export function api_agent_stream(
         signal: signal,
         onmessage: (msg) => {
             const { event, data } = msg;
+            if (event === PROTOCOL.STREAMING_EVENT_TYPE.DONE || event === PROTOCOL.STREAMING_EVENT_TYPE.ERROR) {
+                finished = true;
+            }
             const eventResp : PROTOCOL.EventResponse = {
                 event: event as PROTOCOL.STREAMING_EVENT_TYPE,
                 data: data
             }
             onOk(eventResp)
+        },
+        onclose() {
+            if (!finished && !signal.aborted) throw new Error("Agent reply interrupted.");
         },
         onerror(error) {
             throw error instanceof Error ? error : new Error(String(error))

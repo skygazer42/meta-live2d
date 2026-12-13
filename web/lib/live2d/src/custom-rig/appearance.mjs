@@ -1,4 +1,4 @@
-import { advanceSpring, armMatrices, bendEarPoint, bendSleevePoint, earTarget, transformPoint } from './kinematics.mjs';
+import { advanceSpring, armMatrices, bendEarPoint, prepareSleeve, earTarget, transformPoint, multiply } from './kinematics.mjs';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const unit = value => clamp(value, 0, 1);
@@ -46,6 +46,10 @@ export function createRobotAppearance(model, settings, meshData) {
   let lastTime = 0;
 
   const frame = settings.referenceFrame;
+  const referenceToCore = [
+    frame.scale / pixelsPerUnit, 0, 0, -frame.scale / pixelsPerUnit,
+    (frame.origin[0] - originX) / pixelsPerUnit, (originY - frame.origin[1]) / pixelsPerUnit,
+  ];
   const toReference = ([x, y]) => [
     (x * pixelsPerUnit + originX - frame.origin[0]) / frame.scale,
     (-y * pixelsPerUnit + originY - frame.origin[1]) / frame.scale,
@@ -108,8 +112,11 @@ export function createRobotAppearance(model, settings, meshData) {
       center: toCore(group.eyeShape.anchor),
     };
     drawables.vertexUvs[index].set(uvs);
+    const arm = group.bone && settings.rig.arms[group.bone.side];
     return {
       index, follow, deform, baseCenter, local, visibility, mouth, eye, rigSource,
+      sleeve: group.bone?.part === 'sleeve'
+        ? prepareSleeve(rigSource, arm.shoulder, arm.elbow, group.bone.bendRadius) : null,
       locked: group.deformFollow !== undefined,
       bone: group.bone,
       ear: group.ear && {
@@ -125,7 +132,9 @@ export function createRobotAppearance(model, settings, meshData) {
   }));
 
   const matrixIndices = new Set(groups.flatMap(group => [group.follow, group.deform]));
-  const bases = new Map();
+  const bases = [];
+  const matrices = new Array(drawables.count);
+  const centers = new Array(drawables.count);
   for (const index of matrixIndices) {
     const vertices = rest[index];
     const [cx, cy] = centerOf(vertices);
@@ -141,8 +150,12 @@ export function createRobotAppearance(model, settings, meshData) {
     }
     const determinant = xx * yy - xy * xy;
     if (Math.abs(determinant) < 1e-18) throw new Error('Degenerate custom rig mesh: ' + drawables.ids[index]);
-    bases.set(index, { cx, cy, xx, xy, yy, determinant });
+    bases.push({ index, cx, cy, xx, xy, yy, determinant });
+    matrices[index] = new Float64Array(6);
+    centers[index] = [0, 0];
   }
+  const fixedOrder = new Set(groups.map(group => group.index)).size === drawables.count;
+  let sortedOrders;
   const arms = Object.entries(settings.rig.arms).map(([side, arm]) => ({
     side, ...arm, upperIndex: parameterIndex(arm.upperParameter), elbowIndex: parameterIndex(arm.elbowParameter),
   }));
@@ -170,16 +183,15 @@ export function createRobotAppearance(model, settings, meshData) {
     } finally {
       armIndices.forEach((index, i) => { parameters.values[index] = armInputs[i]; });
     }
-    for (let i = 0; i < source.length; i++) source[i].set(drawables.vertexPositions[i]);
+    for (const { index } of groups) source[index].set(drawables.vertexPositions[index]);
     sourceOpacity.set(drawables.opacities);
     sourceOrder.set(drawables.renderOrders);
 
-    const centers = source.map(centerOf);
-    const matrices = new Map();
-    for (const [index, base] of bases) {
-      const { cx, cy, xx, xy, yy, determinant } = base;
+    for (const { index, cx, cy, xx, xy, yy, determinant } of bases) {
       const vertices = rest[index];
-      const current = source[index];
+      const current = drawables.vertexPositions[index];
+      let sumX = 0;
+      let sumY = 0;
       let ux = 0;
       let uy = 0;
       let vx = 0;
@@ -187,6 +199,8 @@ export function createRobotAppearance(model, settings, meshData) {
       for (let i = 0; i < vertices.length; i += 2) {
         const x = vertices[i] - cx;
         const y = vertices[i + 1] - cy;
+        sumX += current[i];
+        sumY += current[i + 1];
         ux += current[i] * x;
         uy += current[i] * y;
         vx += current[i + 1] * x;
@@ -196,45 +210,52 @@ export function createRobotAppearance(model, settings, meshData) {
       const b = (uy * xx - ux * xy) / determinant;
       const c = (vx * yy - vy * xy) / determinant;
       const d = (vy * xx - vx * xy) / determinant;
-      matrices.set(index, [a, b, c, d, centers[index][0] - a * cx - b * cy, centers[index][1] - c * cx - d * cy]);
+      const center = centers[index];
+      center[0] = sumX / (vertices.length / 2);
+      center[1] = sumY / (vertices.length / 2);
+      const m = matrices[index];
+      m[0] = a;
+      m[1] = b;
+      m[2] = c;
+      m[3] = d;
+      m[4] = center[0] - a * cx - b * cy;
+      m[5] = center[1] - c * cx - d * cy;
     }
 
     const poses = Object.fromEntries(arms.map(arm => {
       const upper = parameters.values[arm.upperIndex] * arm.upperDegrees;
       const bend = parameters.values[arm.elbowIndex] * arm.elbowDegrees;
       const level = unit((Math.abs(upper) + Math.abs(bend) - 0.5) / 3.5);
-      return [arm.side, { matrices: armMatrices(arm.shoulder, arm.elbow, upper, bend), shoulder: arm.shoulder, elbow: arm.elbow, bend, activity: level * level * (3 - 2 * level) }];
+      return [arm.side, { matrices: armMatrices(arm.shoulder, arm.elbow, upper, bend), bend, activity: level * level * (3 - 2 * level) }];
     }));
+    const body = multiply(matrices[bodyIndex], referenceToCore);
     for (const group of groups) {
       const { index, bone, ear, eye, mouth, visibility } = group;
       const out = drawables.vertexPositions[index];
       if (bone) {
         const pose = poses[bone.side];
-        const sleeve = bone.part === 'sleeve';
-        const matrix = pose.matrices[sleeve ? 'upper' : bone.part];
-        const body = matrices.get(bodyIndex);
-        for (let i = 0; i < group.rigSource.length; i++) {
-          const point = sleeve ? bendSleevePoint(group.rigSource[i], pose.shoulder, pose.elbow, pose.bend, bone.bendRadius) : group.rigSource[i];
-          const [x, y] = transformPoint(body, toCore(transformPoint(matrix, point)));
-          out[i * 2] = x;
-          out[i * 2 + 1] = y;
+        const points = group.sleeve ? group.sleeve(pose.bend) : group.rigSource;
+        const m = multiply(body, pose.matrices[group.sleeve ? 'upper' : bone.part]);
+        for (let i = 0; i < points.length; i++) {
+          const point = points[i];
+          out[i * 2] = m[0] * point[0] + m[1] * point[1] + m[4];
+          out[i * 2 + 1] = m[2] * point[0] + m[3] * point[1] + m[5];
         }
         const usesActivity = ['upper', 'elbow', 'socket'].includes(bone.part);
         drawables.opacities[index] = bone.part === 'rest' ? 1 - pose.activity : usesActivity ? pose.activity : 1;
         setVisible(index);
       } else if (ear) {
-        const head = matrices.get(group.follow);
+        const head = multiply(matrices[group.follow], referenceToCore);
         for (let i = 0; i < group.rigSource.length; i++) {
           const point = bendEarPoint(group.rigSource[i], ear.pivot, ear.angle.value, ear.flex.value, ear.height, ear.stretch.value);
-          const [x, y] = transformPoint(head, toCore(point));
-          out[i * 2] = x;
-          out[i * 2 + 1] = y;
+          out[i * 2] = head[0] * point[0] + head[1] * point[1] + head[4];
+          out[i * 2 + 1] = head[2] * point[0] + head[3] * point[1] + head[5];
         }
         drawables.opacities[index] = 1;
         setVisible(index);
       } else {
-        const local = matrices.get(group.deform);
-        const follow = matrices.get(group.follow);
+        const local = matrices[group.deform];
+        const follow = matrices[group.follow];
         const shiftX = follow[0] * group.offsetX + follow[1] * group.offsetY;
         const shiftY = follow[2] * group.offsetX + follow[3] * group.offsetY;
         const center = group.locked ? transformPoint(local, group.baseCenter) : centers[index];
@@ -245,6 +266,10 @@ export function createRobotAppearance(model, settings, meshData) {
           height = mouth.minHeight + (mouth.maxHeight - mouth.minHeight) * level ** mouth.response;
           width = mouth.width + parameters.values[mouth.formIndex] * mouth.formWidth;
         }
+        const anchor = eye && eye.center[1] - group.baseCenter[1] - group.offsetY;
+        const openness = eye && 0.08 + 0.92 * unit(parameters.values[eye.index]) ** 0.65;
+        const gazeX = eye && parameters.values[eye.gazeXIndex] * eye.gazePixels * frame.scale / pixelsPerUnit;
+        const gazeY = eye && parameters.values[eye.gazeYIndex] * eye.gazePixels * frame.scale / pixelsPerUnit;
         for (let i = 0; i < out.length; i += 2) {
           let x = group.local[i];
           let y = group.local[i + 1];
@@ -253,11 +278,8 @@ export function createRobotAppearance(model, settings, meshData) {
             y = mouth.anchorY + (y - mouth.anchorY) * height;
           }
           if (eye) {
-            const open = unit(parameters.values[eye.index]);
-            const anchor = eye.center[1] - group.baseCenter[1] - group.offsetY;
-            y = anchor + (y - anchor) * (0.08 + 0.92 * open ** 0.65);
-            x += parameters.values[eye.gazeXIndex] * eye.gazePixels * frame.scale / pixelsPerUnit;
-            y += parameters.values[eye.gazeYIndex] * eye.gazePixels * frame.scale / pixelsPerUnit;
+            y = anchor + (y - anchor) * openness + gazeY;
+            x += gazeX;
           }
           out[i] = center[0] + local[0] * x + local[1] * y + shiftX;
           out[i + 1] = center[1] + local[2] * x + local[3] * y + shiftY;
@@ -279,8 +301,13 @@ export function createRobotAppearance(model, settings, meshData) {
     }
 
     // The SDK indexes a fixed-size array by draw order. V5 supplies sort keys, which can repeat.
-    drawOrder.sort((a, b) => drawables.renderOrders[a] - drawables.renderOrders[b] || a - b);
-    drawOrder.forEach((index, order) => { drawables.renderOrders[index] = order; });
+    if (sortedOrders) {
+      drawables.renderOrders.set(sortedOrders);
+    } else {
+      drawOrder.sort((a, b) => drawables.renderOrders[a] - drawables.renderOrders[b] || a - b);
+      drawOrder.forEach((index, order) => { drawables.renderOrders[index] = order; });
+      if (fixedOrder) sortedOrders = drawables.renderOrders.slice();
+    }
   }
 
   function setVisible(index) {

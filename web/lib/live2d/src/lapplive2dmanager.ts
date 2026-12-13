@@ -32,6 +32,7 @@ function getCharacterModelDir(link: string): string {
  * モデル生成と破棄、タップイベントの処理、モデル切り替えを行う。
  */
 export class LAppLive2DManager {
+  private readonly projection = new CubismMatrix44();
   /**
    * 現在のシーンで保持しているすべてのモデルを解放する
    */
@@ -99,9 +100,10 @@ export class LAppLive2DManager {
     const { width, height } = this._subdelegate.getCanvas();
     if (!width || !height) return;
 
-    const projection: CubismMatrix44 = new CubismMatrix44();
     const model: LAppModel = this._models.at(0);
     if (!model) return;
+    const projection = this.projection;
+    projection.loadIdentity();
     if (model.getModel()) {
       if (model.useRobotAppearance) {
         const scale = 0.86;

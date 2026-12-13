@@ -1,10 +1,16 @@
 import { create } from 'zustand';
 import type { ChatMessage } from '../protocol';
 
+interface Reply {
+    update: (message: ChatMessage) => void;
+    finish: () => void;
+}
+
 interface ChatRecordState {
     activeScope: string;
     chatRecord: ChatMessage[];
     setScope: (scope: string) => void;
+    beginReply: (question: ChatMessage, placeholder: ChatMessage, cancel: () => void) => Reply;
     addChatRecord: (message: ChatMessage) => void;
     getLastRecord: () => ChatMessage | undefined;
     updateLastRecord: (message: ChatMessage) => void;
@@ -41,8 +47,9 @@ export function createChatRecordStore(getStorage: () => Pick<Storage, 'getItem' 
     }
 
     return create<ChatRecordState>()((set, get) => {
-        function save(chatRecord: ChatMessage[]) {
-            const { activeScope } = get();
+        let interrupt: (() => void) | undefined;
+
+        function persist(activeScope: string, chatRecord: ChatMessage[]) {
             try {
                 getStorage().setItem(keyFor(activeScope), JSON.stringify(chatRecord));
                 unsaved.delete(activeScope);
@@ -50,21 +57,94 @@ export function createChatRecordStore(getStorage: () => Pick<Storage, 'getItem' 
                 // Keep this tab usable when the browser blocks storage.
                 unsaved.set(activeScope, chatRecord);
             }
+        }
+
+        function save(change: (records: ChatMessage[]) => ChatMessage[]) {
+            interrupt?.();
+            const state = get();
+            const chatRecord = change(state.chatRecord);
+            persist(state.activeScope, chatRecord);
             set({ chatRecord });
+        }
+
+        function beginReply(question: ChatMessage, placeholder: ChatMessage, cancel: () => void): Reply {
+            interrupt?.();
+            const { activeScope, chatRecord } = get();
+            const prefix = [...chatRecord, question];
+            save(() => [...prefix, placeholder]);
+            let latest = placeholder;
+            let saved = placeholder;
+            let frame: number | undefined;
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            let closed = false;
+
+            function publish() {
+                frame = undefined;
+                if (get().chatRecord.at(-1) !== latest) set({ chatRecord: [...prefix, latest] });
+            }
+
+            function checkpoint() {
+                clearTimeout(timer);
+                timer = undefined;
+                if (frame !== undefined) cancelAnimationFrame(frame);
+                publish();
+                if (saved === latest) return;
+                persist(activeScope, get().chatRecord);
+                saved = latest;
+            }
+
+            function onVisibilityChange() {
+                if (document.hidden) checkpoint();
+            }
+
+            function finish() {
+                if (closed) return;
+                closed = true;
+                interrupt = undefined;
+                if (typeof window !== 'undefined') {
+                    window.removeEventListener('pagehide', checkpoint);
+                    document.removeEventListener('visibilitychange', onVisibilityChange);
+                }
+                checkpoint();
+            }
+
+            interrupt = () => {
+                finish();
+                cancel();
+            };
+            if (typeof window !== 'undefined') {
+                window.addEventListener('pagehide', checkpoint);
+                document.addEventListener('visibilitychange', onVisibilityChange);
+            }
+
+            return {
+                update(message) {
+                    if (closed) return;
+                    const first = latest === placeholder;
+                    latest = message;
+                    // Show the first token immediately. A background tab may suspend animation frames.
+                    if (first) publish();
+                    else frame ??= requestAnimationFrame(publish);
+                    timer ??= setTimeout(checkpoint, 1000);
+                },
+                finish,
+            };
         }
 
         return {
             activeScope: defaultScope,
             chatRecord: [],
+            beginReply,
             setScope(scope) {
+                interrupt?.();
                 const activeScope = scope || defaultScope;
                 set({ activeScope, chatRecord: read(activeScope) });
             },
-            addChatRecord: (message) => save([...get().chatRecord, message]),
+            addChatRecord: (message) => save(records => [...records, message]),
             getLastRecord: () => get().chatRecord.at(-1),
-            updateLastRecord: (message) => save([...get().chatRecord.slice(0, -1), message]),
-            deleteLastRecord: () => save(get().chatRecord.slice(0, -1)),
-            clearChatRecord: () => save([]),
+            updateLastRecord: (message) => save(records => [...records.slice(0, -1), message]),
+            deleteLastRecord: () => save(records => records.slice(0, -1)),
+            clearChatRecord: () => save(() => []),
         };
     });
 }

@@ -280,7 +280,7 @@ const VisionSettings = memo(function VisionSettings({
 
 export const EngineTab = memo(function EngineTab({ engineType }: { engineType: ENGINE_TYPE }) {
     const t = useTranslations('Products.sentio.settings');
-    const { clearChatRecord } = useChatRecordStore();
+    const clearChatRecord = useChatRecordStore(state => state.clearChatRecord);
     const { chatMode } = useSentioChatModeStore();
     const asrStore = useSentioAsrStore();
     const ttsStore = useSentioTtsStore();

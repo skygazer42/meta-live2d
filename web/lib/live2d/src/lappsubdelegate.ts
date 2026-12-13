@@ -8,7 +8,6 @@
 import * as LAppDefine from './lappdefine';
 import { LAppGlManager } from './lappglmanager';
 import { LAppLive2DManager } from './lapplive2dmanager';
-import { LAppPal } from './lapppal';
 import { LAppTextureManager } from './lapptexturemanager';
 import { LAppView } from './lappview';
 
@@ -80,7 +79,6 @@ export class LAppSubdelegate {
 
     // AppViewの初期化
     this._view.initialize(this);
-    this._view.initializeSprite();
 
     this._live2dManager.initialize(this);
 
@@ -99,7 +97,6 @@ export class LAppSubdelegate {
   public onResize(): void {
     this.resizeCanvas();
     this._view.initialize(this);
-    this._view.initializeSprite();
   }
 
   private resizeObserverCallback(
@@ -147,69 +144,6 @@ export class LAppSubdelegate {
 
     // 描画更新
     this._view.render();
-  }
-
-  /**
-   * シェーダーを登録する。
-   */
-  public createShader(): WebGLProgram {
-    const gl = this._glManager.getGl();
-
-    // バーテックスシェーダーのコンパイル
-    const vertexShaderId = gl.createShader(gl.VERTEX_SHADER);
-
-    if (vertexShaderId == null) {
-      LAppPal.printMessage('failed to create vertexShader');
-      return null;
-    }
-
-    const vertexShader: string =
-      'precision mediump float;' +
-      'attribute vec3 position;' +
-      'attribute vec2 uv;' +
-      'varying vec2 vuv;' +
-      'void main(void)' +
-      '{' +
-      '   gl_Position = vec4(position, 1.0);' +
-      '   vuv = uv;' +
-      '}';
-
-    gl.shaderSource(vertexShaderId, vertexShader);
-    gl.compileShader(vertexShaderId);
-
-    // フラグメントシェーダのコンパイル
-    const fragmentShaderId = gl.createShader(gl.FRAGMENT_SHADER);
-
-    if (fragmentShaderId == null) {
-      LAppPal.printMessage('failed to create fragmentShader');
-      return null;
-    }
-
-    const fragmentShader: string =
-      'precision mediump float;' +
-      'varying vec2 vuv;' +
-      'uniform sampler2D texture;' +
-      'void main(void)' +
-      '{' +
-      '   gl_FragColor = texture2D(texture, vuv);' +
-      '}';
-
-    gl.shaderSource(fragmentShaderId, fragmentShader);
-    gl.compileShader(fragmentShaderId);
-
-    // プログラムオブジェクトの作成
-    const programId = gl.createProgram();
-    gl.attachShader(programId, vertexShaderId);
-    gl.attachShader(programId, fragmentShaderId);
-
-    gl.deleteShader(vertexShaderId);
-    gl.deleteShader(fragmentShaderId);
-
-    // リンク
-    gl.linkProgram(programId);
-    gl.useProgram(programId);
-
-    return programId;
   }
 
   public getTextureManager(): LAppTextureManager {

@@ -45,21 +45,6 @@ export function useAudioTimer() {
     return { startAudioTimer, stopAudioTimer }
 }
 
-// 根据断句符号找到第一个断句
-const findPuncIndex = (content: string, beginIndex: number) => {
-    let latestIndex = -1;
-    // 找最近的断句标点符号
-    for (let i = 0; i < SENTIO_TTS_PUNC.length; i++) {
-        const index = content.indexOf(SENTIO_TTS_PUNC[i], beginIndex);
-        if (index >= beginIndex) {
-            if (latestIndex < 0 || index < latestIndex) {
-                latestIndex = index;
-            }
-        }
-    }
-    return latestIndex;
-}
-
 export interface ChatTransport {
     stream: (
         message: string, conversationId: string, signal: AbortSignal,
@@ -99,13 +84,17 @@ export function useChatWithAgent(transport?: ChatTransport) {
         const request = new AbortController();
         controller.current = request;
         const { signal } = request;
-        const { activeScope, addChatRecord, updateLastRecord } = useChatRecordStore.getState();
+        const { activeScope, beginReply } = useChatRecordStore.getState();
         const isCurrent = () => !signal.aborted && useChatRecordStore.getState().activeScope === activeScope;
         const spoken = transport ? transport.speechEnabled : sound && ttsEnabled;
         if (spoken) void player.unlock();
 
-        addChatRecord({ role: CHAT_ROLE.HUMAN, think: "", content: message });
-        addChatRecord({ role: CHAT_ROLE.AI, think: "", content: "..." });
+        const reply = beginReply(
+            { role: CHAT_ROLE.HUMAN, think: "", content: message },
+            { role: CHAT_ROLE.AI, think: "", content: "..." },
+            abort,
+        );
+        signal.addEventListener('abort', reply.finish, { once: true });
         player.setAwaitingReply(true);
         setChatting(true);
 
@@ -118,7 +107,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
         const actions: ChatAction[] = [];
 
         function renderReply() {
-            updateLastRecord({
+            reply.update({
                 role: CHAT_ROLE.AI,
                 think,
                 content,
@@ -143,8 +132,8 @@ export function useChatWithAgent(transport?: ChatTransport) {
 
         function onError(error: Error) {
             if (!isCurrent() || finished) return;
+            if (!content) reply.update({ role: CHAT_ROLE.AI, think: "", content: error.message });
             abort();
-            if (!content) updateLastRecord({ role: CHAT_ROLE.AI, think: "", content: error.message });
         }
 
         function onEvent({ event, data }: EventResponse) {
@@ -159,13 +148,15 @@ export function useChatWithAgent(transport?: ChatTransport) {
                 case STREAMING_EVENT_TYPE.THINK:
                     break;
                 case STREAMING_EVENT_TYPE.TEXT: {
+                    if (!data) break;
+                    const start = content.length;
                     content += data;
                     renderReply();
                     if (!spoken) break;
-                    let index = findPuncIndex(content, spokenUntil);
-                    while (index >= 0) {
-                        if (index - spokenUntil >= SENTIO_TTS_SENTENCE_LENGTH_MIN) speakThrough(index + 1);
-                        index = findPuncIndex(content, index + 1);
+                    for (let i = 0; i < data.length; i++) {
+                        if (start + i - spokenUntil >= SENTIO_TTS_SENTENCE_LENGTH_MIN && SENTIO_TTS_PUNC.includes(data[i])) {
+                            speakThrough(start + i + 1);
+                        }
                     }
                     break;
                 }
@@ -186,6 +177,8 @@ export function useChatWithAgent(transport?: ChatTransport) {
                     break;
                 case STREAMING_EVENT_TYPE.DONE:
                     finished = true;
+                    reply.finish();
+                    signal.removeEventListener('abort', reply.finish);
                     if (spoken) speakThrough(content.length);
                     postProcess?.(conversationId.current, messageId, think, content);
                     void speech.then(() => {

@@ -1,0 +1,89 @@
+// Run with Node 24 from web/. Use a trusted baseline from this repository.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { createChatRecordStore } from '../lib/store/chat-record.ts';
+
+const revision = process.argv[2] ?? 'a852833';
+const source = execFileSync('git', ['show', revision + ':web/lib/store/chat-record.ts']);
+const dir = mkdtempSync('scripts/.sentio-baseline-');
+const file = join(dir, 'chat-record.mts');
+let before;
+try {
+    writeFileSync(file, source);
+    before = (await import(pathToFileURL(file))).createChatRecordStore;
+} finally {
+    unlinkSync(file);
+    rmdirSync(dir);
+}
+
+const message = (role, content) => ({ role, think: '', content });
+const question = message('HUMAN', 'How do I deploy the assistant?');
+const placeholder = message('AI', '...');
+const parts = Array.from({ length: 1024 }, (_, i) => ['启动', '项目', '并', '验证。'][i % 4]);
+const answer = message('AI', parts.join(''));
+
+// Synchronous storage adapter. This measures parsing-independent store work, not browser I/O.
+function run(factory, history, perFrame) {
+    let stored = JSON.stringify(history);
+    let writes = 0;
+    let notifications = 0;
+    let frame;
+    globalThis.requestAnimationFrame = callback => { frame = callback; return 1; };
+    globalThis.cancelAnimationFrame = () => { frame = undefined; };
+    const store = factory(() => ({
+        getItem: () => stored,
+        setItem: (_, value) => { writes++; stored = value; },
+    }));
+    store.getState().setScope('bench');
+    store.subscribe(() => notifications++);
+    const { beginReply, addChatRecord, updateLastRecord } = store.getState();
+    let content = '';
+    const start = performance.now();
+    const reply = beginReply?.(question, placeholder, assert.fail);
+    if (!reply) {
+        addChatRecord(question);
+        addChatRecord(placeholder);
+    }
+    for (let i = 0; i < parts.length; i++) {
+        content += parts[i];
+        const next = message('AI', content);
+        if (reply) reply.update(next);
+        else updateLastRecord(next);
+        if ((i + 1) % perFrame === 0 && frame) {
+            const callback = frame;
+            frame = undefined;
+            callback();
+        }
+    }
+    reply?.finish();
+    const ms = performance.now() - start;
+    const expected = [...history, question, answer];
+    assert.deepEqual(JSON.parse(stored), expected);
+    assert.deepEqual(store.getState().chatRecord, expected);
+    assert.equal(frame, undefined);
+    return { ms, writes, notifications };
+}
+
+for (const [count, perFrame] of [[0, 1], [100, 1], [100, 16]]) {
+    const history = Array.from({ length: count }, (_, i) => i % 2
+        ? message('AI', '### 部署步骤\n' + '检查服务状态，确认页面可以正常访问。'.repeat(32))
+        : message('HUMAN', 'Question ' + i));
+    const scenarios = [before, createChatRecordStore];
+    const runs = scenarios.map(() => []);
+    for (let i = -1; i < 7; i++) {
+        for (const [index, factory] of scenarios.entries()) {
+            const sample = run(factory, history, perFrame);
+            if (i >= 0) runs[index].push(sample);
+        }
+    }
+    const summary = runs.map(samples => {
+        const times = samples.map(r => r.ms).sort((a, b) => a - b);
+        const { writes, notifications } = samples[0];
+        return { medianMs: times[3], minMs: times[0], maxMs: times.at(-1), writes, notifications, times };
+    });
+    console.log(JSON.stringify({ count, perFrame, events: parts.length, before: summary[0], after: summary[1],
+        speedup: summary[0].medianMs / summary[1].medianMs }));
+}

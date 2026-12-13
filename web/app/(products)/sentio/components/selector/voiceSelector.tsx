@@ -1,13 +1,13 @@
 'use client'
 
-import { useState, useRef, memo } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore, memo } from "react";
 import { Autocomplete, AutocompleteItem, Button } from "@heroui/react";
 import { useSentioTtsStore } from "@/lib/store/sentio";
 import { PauseCircleIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
 import { api_tts_infer } from "@/lib/api/server";
 import { base64ToArrayBuffer } from "@/lib/func";
-import { convertMp3ArrayBufferToWavArrayBuffer } from "@/lib/utils/audio";
-import { SENTIO_VOICE_TEST_ZH, SENTIO_VOICE_TEST_EN } from '@/lib/constants';
+import { createSpeechPlayer } from '../../speech-player';
+import { SENTIO_VOICE_TEST_ZH } from '@/lib/constants';
 
 function VoiceSelector(props: {
     name: string, 
@@ -17,77 +17,43 @@ function VoiceSelector(props: {
     choices: string[], 
     default: string, 
 }) {
-    const [ isPlaying, setIsPlaying ] = useState(false);
-    const [ startConverting, setStartConverting ] = useState(false);
+    const [player] = useState(() => createSpeechPlayer());
+    const [loading, setLoading] = useState(false);
+    const status = useSyncExternalStore(player.subscribe, player.getStatus, player.getStatus);
     const { engine, settings, setSettings } = useSentioTtsStore();
     const controller = useRef<AbortController | null>(null);
-    const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const ausioSource = useRef<AudioBufferSourceNode | null>(null);
 
-    const ttsCallback = (audio: string) => {
-        const audioData = base64ToArrayBuffer(audio);
-        // 播放音频
-        const playAudioBuffer = (buffer: AudioBuffer) => {
-            var source = audioContext.createBufferSource();
-            source.buffer = buffer;
-            source.connect(audioContext.destination);
-            // 监听音频播放完毕事件
-            source.onended = () => {
-                setIsPlaying(false);
-                ausioSource.current = null;
-                controller.current = null;
-            };
-            source.start();
-            ausioSource.current = source;
-        }
-        convertMp3ArrayBufferToWavArrayBuffer(audioData).then((audioBuffer) => {
-            // 创建一个新的 ArrayBuffer 并复制数据, 防止原始数据被decodeAudioData释放
-            const newAudioData = audioBuffer.slice(0);
-            setStartConverting(false);
-            audioContext.decodeAudioData(newAudioData).then(
-                (buffer: AudioBuffer) => {
-                    playAudioBuffer(buffer);
-                }
-            );
-        })
+    useEffect(() => () => {
+        controller.current?.abort();
+        player.dispose();
+    }, [player]);
 
-    }
-    const ttsErrorCallback = () => {
-        setIsPlaying(false);
-        setStartConverting(false);
-        controller.current = null;
-        ausioSource.current = null;
-    }
-    const startAudio = () => {
-        setIsPlaying(true);
-        setStartConverting(true);
-        controller.current = new AbortController();
-        const testInput = SENTIO_VOICE_TEST_ZH[Math.floor(Math.random() * SENTIO_VOICE_TEST_ZH.length)] 
-        api_tts_infer(
-            engine, 
-            settings, 
-            testInput, 
-            controller.current.signal, 
-        ).then((audio) => {
-            if (!!audio) {
-                ttsCallback(audio);
-            } else {
-                ttsErrorCallback();
-            }
-        })
-    }
     const stopAudio = () => {
-        if (controller.current) {
-            controller.current.abort();
-            controller.current = null;
+        controller.current?.abort();
+        controller.current = null;
+        setLoading(false);
+        player.stop();
+    };
+    const startAudio = async () => {
+        if (status === 'blocked') return player.unlock();
+        if (controller.current) return;
+        const request = new AbortController();
+        controller.current = request;
+        setLoading(true);
+        try {
+            void player.unlock();
+            const text = SENTIO_VOICE_TEST_ZH[Math.floor(Math.random() * SENTIO_VOICE_TEST_ZH.length)];
+            const audio = await api_tts_infer(engine, settings, text, request.signal);
+            if (audio && !request.signal.aborted) player.enqueue(base64ToArrayBuffer(audio));
+        } finally {
+            if (controller.current === request) {
+                controller.current = null;
+                setLoading(false);
+            }
         }
-        if (ausioSource.current) {
-            ausioSource.current.stop();
-            ausioSource.current = null;
-        }
-        setIsPlaying(false);
-    }
+    };
     const onSelectionChange = (e: any) => {
+        stopAudio();
         setSettings({ ...settings, [props.name]: e as string })
     }
     return (
@@ -106,10 +72,9 @@ function VoiceSelector(props: {
                     ))
                 }
             </Autocomplete>
-            <Button isIconOnly isLoading={startConverting} aria-label="play audio" variant="light">
-                {
-                    isPlaying ? <PauseCircleIcon className="size-6" onClick={stopAudio} /> : <PlayCircleIcon className="size-6" onClick={startAudio} />
-                }
+            <Button isIconOnly isLoading={loading} aria-label={status === 'playing' ? 'Stop preview' : 'Play preview'}
+                variant="light" onPress={status === 'playing' ? stopAudio : startAudio}>
+                {status === 'playing' ? <PauseCircleIcon className="size-6" /> : <PlayCircleIcon className="size-6" />}
             </Button>
         </div>
     )
