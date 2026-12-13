@@ -101,6 +101,7 @@
         "noCharacter": "未选择角色",
         "activity": { "Idle": "就绪", "Listening": "聆听中", "Thinking": "思考中", "Speaking": "说话中" },
         "conversation": "对话记录",
+        "earlierMessages": "查看更早消息",
         "you": "你",
         "thoughtProcess": "思考过程",
         "composerHint": "Enter 发送消息",

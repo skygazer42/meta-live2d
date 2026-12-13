@@ -23,6 +23,18 @@ enginePool = EnginePool()
 wsManager = WebsocketManager()
 
 
+def _decode_image(data: bytes | str) -> np.ndarray:
+    raw = base64.b64decode(data) if isinstance(data, str) else data
+    frame = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        raise ValueError("Could not decode image")
+    return frame
+
+
+async def decode_image(data: bytes | str) -> np.ndarray:
+    return await asyncio.to_thread(_decode_image, data)
+
+
 def resolve_vision_engine(engine_name: str) -> str:
     requested_engine = (engine_name or "default").strip()
     if requested_engine.lower() != "default":
@@ -96,9 +108,7 @@ async def api_vision_process_image(
     try:
         engine = resolve_vision_engine(engine)
         # 读取图片
-        image_data = await file.read()
-        nparr = np.frombuffer(image_data, np.uint8)
-        frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        frame = await decode_image(await file.read())
 
         # 创建视觉消息
         vision_msg = VisionMessage(frame=frame)
@@ -153,8 +163,6 @@ async def api_vision_stream(
         await websocket.close()
         return
 
-    # 帧缓冲区（虽然文档说可以删掉，但保留以备后用）
-    frame_buffer = deque(maxlen=buffer_size)
     process_interval = 1.0 / fps
     last_process_time = 0
 
@@ -170,9 +178,7 @@ async def api_vision_stream(
                 # 控制处理频率
                 if current_time - last_process_time >= process_interval:
                     # 解码图像
-                    img_data = base64.b64decode(message["data"])
-                    nparr = np.frombuffer(img_data, np.uint8)
-                    frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                    frame = await decode_image(message["data"])
 
                     # 创建视觉消息
                     vision_msg = VisionMessage(
@@ -277,9 +283,7 @@ async def api_vision_multimodal(
 
             if msg_type == "frame":
                 # 视觉处理
-                img_data = base64.b64decode(message["data"])
-                nparr = np.frombuffer(img_data, np.uint8)
-                frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+                frame = await decode_image(message["data"])
 
                 vision_msg = VisionMessage(
                     frame=frame,
@@ -423,9 +427,7 @@ async def api_vision_batch_process(
 
         for file in files:
             # 读取图片
-            image_data = await file.read()
-            nparr = np.frombuffer(image_data, np.uint8)
-            frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+            frame = await decode_image(await file.read())
 
             # 处理图片
             vision_msg = VisionMessage(frame=frame)

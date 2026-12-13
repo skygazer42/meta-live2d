@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { createChatRecordStore } from '../lib/store/chat-record.ts';
 
-const revision = process.argv[2] ?? 'a852833';
+const voice = process.argv.includes('--voice');
+const revision = process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? (voice ? '253ae59' : 'a852833');
 const source = execFileSync('git', ['show', revision + ':web/lib/store/chat-record.ts']);
 const dir = mkdtempSync('scripts/.sentio-baseline-');
 const file = join(dir, 'chat-record.mts');
@@ -67,7 +68,42 @@ function run(factory, history, perFrame) {
     return { ms, writes, notifications };
 }
 
-for (const [count, perFrame] of [[0, 1], [100, 1], [100, 16]]) {
+// Replay full transcript replacements, including corrections to previously recognized words.
+const revisions = Array.from({ length: 50 }, (_, i) => '部署步骤'.repeat(i + 1) + (i % 2 ? '服务' : '服'));
+function runVoice(factory, history) {
+    let stored = JSON.stringify(history);
+    let writes = 0;
+    const store = factory(() => ({
+        getItem: () => stored,
+        setItem: (_, value) => { writes++; stored = value; },
+    }));
+    store.getState().setScope('bench');
+    const { setTranscript, beginReply, addChatRecord, updateLastRecord, deleteLastRecord } = store.getState();
+    const observed = [];
+    store.subscribe(state => observed.push(state.transcript || state.chatRecord.at(-1)?.content));
+    const final = message('HUMAN', revisions.at(-1) + '。');
+    const start = performance.now();
+    for (const text of revisions) {
+        if (setTranscript) setTranscript(text);
+        else if (store.getState().getLastRecord()?.role === 'AI') addChatRecord(message('HUMAN', text));
+        else updateLastRecord(message('HUMAN', text));
+    }
+    const partialMs = performance.now() - start;
+    const partialWrites = writes;
+    if (!setTranscript) deleteLastRecord();
+    const reply = beginReply(final, placeholder, assert.fail);
+    reply.update(answer);
+    reply.finish();
+    const ms = performance.now() - start;
+    assert.deepEqual(observed.slice(0, revisions.length), revisions);
+    const expected = [...history, final, answer];
+    assert.deepEqual(store.getState().chatRecord, expected);
+    assert.deepEqual(JSON.parse(stored), expected);
+    return { ms, partialMs, partialWrites, writes, notifications: observed.length };
+}
+
+const cases = voice ? [[10], [100], [1000]] : [[0, 1], [100, 1], [100, 16]];
+for (const [count, perFrame] of cases) {
     const history = Array.from({ length: count }, (_, i) => i % 2
         ? message('AI', '### 部署步骤\n' + '检查服务状态，确认页面可以正常访问。'.repeat(32))
         : message('HUMAN', 'Question ' + i));
@@ -75,15 +111,19 @@ for (const [count, perFrame] of [[0, 1], [100, 1], [100, 16]]) {
     const runs = scenarios.map(() => []);
     for (let i = -1; i < 7; i++) {
         for (const [index, factory] of scenarios.entries()) {
-            const sample = run(factory, history, perFrame);
+            const sample = voice ? runVoice(factory, history) : run(factory, history, perFrame);
             if (i >= 0) runs[index].push(sample);
         }
     }
     const summary = runs.map(samples => {
         const times = samples.map(r => r.ms).sort((a, b) => a - b);
         const { writes, notifications } = samples[0];
-        return { medianMs: times[3], minMs: times[0], maxMs: times.at(-1), writes, notifications, times };
+        const partialMs = voice ? samples.map(r => r.partialMs).sort((a, b) => a - b) : undefined;
+        return { medianMs: times[3], minMs: times[0], maxMs: times.at(-1), writes, notifications, times,
+            partialMs, partialWrites: samples[0].partialWrites };
     });
-    console.log(JSON.stringify({ count, perFrame, events: parts.length, before: summary[0], after: summary[1],
+    console.log(JSON.stringify({ count, perFrame, events: voice ? revisions.length : parts.length,
+        before: summary[0], after: summary[1],
+        partialSpeedup: voice ? summary[0].partialMs[3] / summary[1].partialMs[3] : undefined,
         speedup: summary[0].medianMs / summary[1].medianMs }));
 }

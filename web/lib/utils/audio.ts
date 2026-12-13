@@ -7,6 +7,7 @@ export class AudioRecoder {
   private _audioContext: AudioContext | null = null;
   private _mediaStream: MediaStream | null = null;
   private _audioWorkletNode: AudioWorkletNode | null = null;
+  private _generation = 0;
   private _onFloat32AudioChunk?: (chunk: Float32Array) => void;
   private _onUint8AudioChunk?: (chunk: Uint8Array) => void;
 
@@ -25,8 +26,9 @@ export class AudioRecoder {
   }
 
   async start() {
+    const generation = ++this._generation;
     // 获取麦克风权限
-    this._mediaStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         sampleRate: this._sampleRate,
         channelCount: this._channleCount,
@@ -36,6 +38,11 @@ export class AudioRecoder {
         noiseSuppression: true,
       }
     });
+    if (generation !== this._generation) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    this._mediaStream = stream;
     // 创建AudioContext对象
     this._audioContext = new (window.AudioContext || (window as any).webkitAudioContext)({
       sampleRate: this._sampleRate
@@ -73,6 +80,7 @@ export class AudioRecoder {
   }
 
   stop(): void {
+    this._generation++;
     if (this._audioWorkletNode) {
         this._audioWorkletNode.port.onmessage = null;
         this._audioWorkletNode.port.close();

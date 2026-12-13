@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from "react";
+import dynamic from 'next/dynamic';
 import { 
     Dropdown, 
     DropdownMenu,
@@ -18,15 +19,15 @@ import {
 } from "@heroicons/react/24/solid";
 import { useTranslations } from 'next-intl';
 import { SENTIO_GITHUB_URL, SENTIO_GUIDE_URL } from '@/lib/constants';
-import { Settings } from "./settings";
-import { Gallery } from "./gallery";
+const Settings = dynamic(() => import('./settings').then(module => module.Settings), { ssr: false });
+const Gallery = dynamic(() => import('./gallery').then(module => module.Gallery), { ssr: false });
 
 
 export function Items() {
     const t = useTranslations('Products.sentio.items');
     const [isOpen, setIsOpen] = useState(false);
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+    const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>();
+    const [isGalleryOpen, setIsGalleryOpen] = useState<boolean>();
     const blurActiveElement = () => {
         if (document.activeElement instanceof HTMLElement) {
             document.activeElement.blur();
@@ -104,8 +105,8 @@ export function Items() {
                     </DropdownItem>
                 </DropdownMenu>
             </Dropdown>
-            <Settings isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)}/>
-            <Gallery isOpen={isGalleryOpen} onClose={() => setIsGalleryOpen(false)}/>
+            {isSettingsOpen !== undefined && <Settings isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />}
+            {isGalleryOpen !== undefined && <Gallery isOpen={isGalleryOpen} onClose={() => setIsGalleryOpen(false)} />}
         </div>
     )
 }

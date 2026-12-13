@@ -101,6 +101,7 @@
         "noCharacter": "No character",
         "activity": { "Idle": "Ready", "Listening": "Listening", "Thinking": "Thinking", "Speaking": "Speaking" },
         "conversation": "Conversation",
+        "earlierMessages": "Show earlier messages",
         "you": "You",
         "thoughtProcess": "Thought process",
         "composerHint": "Enter to send",

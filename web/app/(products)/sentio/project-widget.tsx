@@ -16,6 +16,7 @@ const channel = 'sentio-widget';
 export default function ProjectWidget({ appId, hostOrigin }: { appId: string; hostOrigin: string | null }) {
     const t = useTranslations('Products.sentio.widget');
     const [open, setOpen] = useState(!hostOrigin);
+    const [historyReady, setHistoryReady] = useState(false);
     const [config, setConfig] = useState<WidgetConfig>();
     const [failed, setFailed] = useState(false);
     const [attempt, setAttempt] = useState(0);
@@ -56,13 +57,18 @@ export default function ProjectWidget({ appId, hostOrigin }: { appId: string; ho
                 setFailed(true);
                 return;
             }
-            useChatRecordStore.getState().setScope('widget:' + (hostOrigin ?? window.location.origin) + ':' + appId);
             setConfig(result);
         }).catch(() => {
             if (!controller.signal.aborted) setFailed(true);
         });
         return () => controller.abort();
     }, [appId, hostOrigin, attempt, disposed]);
+
+    useEffect(() => {
+        if (!open || historyReady || !config || disposed) return;
+        useChatRecordStore.getState().setScope('widget:' + (hostOrigin ?? window.location.origin) + ':' + appId);
+        setHistoryReady(true);
+    }, [appId, config, disposed, hostOrigin, open, historyReady]);
 
     if (disposed) return null;
     if (failed) {
@@ -77,17 +83,18 @@ export default function ProjectWidget({ appId, hostOrigin }: { appId: string; ho
 
     return (
         <SentioSpeechProvider>
-            <WidgetPanel appId={appId} hostOrigin={hostOrigin} config={config} open={open}
+            <WidgetPanel appId={appId} hostOrigin={hostOrigin} config={config} open={open} historyReady={historyReady}
                 getPageId={getPageId} toggle={toggle} />
         </SentioSpeechProvider>
     );
 }
 
-function WidgetPanel({ appId, hostOrigin, config, open, getPageId, toggle }: {
+function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId, toggle }: {
     appId: string;
     hostOrigin: string | null;
     config: WidgetConfig;
     open: boolean;
+    historyReady: boolean;
     getPageId: () => string | undefined;
     toggle: (open: boolean) => void;
 }) {
@@ -140,12 +147,12 @@ function WidgetPanel({ appId, hostOrigin, config, open, getPageId, toggle }: {
                         onClick={() => { focused.current = true; toggle(true); }} />
                 )}
             </div>
-            <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'hidden'} aria-label={config.widget.title}>
+            {historyReady && <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'hidden'} aria-label={config.widget.title}>
                 <p className="px-4 pt-3 text-sm text-default-600">{config.widget.welcome}</p>
-                <ChatRecord className="min-h-0 flex-1" />
+                {open && <ChatRecord className="min-h-0 flex-1" />}
                 <SpeechPlaybackNotice className="self-start px-4 pb-2 text-xs text-primary" />
                 <ChatInput active={open} project={{ transport, asrEnabled: config.asr_enable }} />
-            </section>
+            </section>}
         </div>
     );
 }

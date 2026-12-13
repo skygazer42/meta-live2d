@@ -5,9 +5,9 @@ import { Spinner, addToast } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useMicVAD } from '@ricky0123/vad-react';
 import { useSentioAsrStore, useChatRecordStore, useSentioVisionStore } from '@/lib/store/sentio';
-import { CHAT_ROLE } from '@/lib/protocol';
 import { api_asr_infer_file } from '@/lib/api/server';
 import { createASRWebsocketClient, WS_RECV_ACTION_TYPE, WS_SEND_ACTION_TYPE } from '@/lib/api/websocket';
+import { createWaveform } from '@/lib/utils/waveform';
 import { AudioRecoder } from '@/lib/utils/audio';
 import { convertFloat32ArrayToMp3 } from '@/lib/utils/mp3';
 import { getSrcPath } from '@/lib/path';
@@ -27,17 +27,20 @@ const MAX_SEGMENT_S = 30;      // 单段保护上限
 const VAD_ENERGY_THRESH = 0.008;  // 能量阈值
 const VAD_OFF_WINDOW = 700;      // VAD结束防抖窗口
 
-const convertFloat32ToAnalyseData = (float32Data: Float32Array) => {
-    const analyseData = new Uint8Array(float32Data.length);
-    const dataLength = float32Data.length;
-
-    for (let i = 0; i < dataLength; i++) {
-        const value = float32Data[i];
-        const mappedValue = Math.round((value + 1) * 128);
-        analyseData[i] = Math.max(0, Math.min(255, mappedValue));
-    }
-
-    return analyseData;
+function useWaveform(spacing: number) {
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const wave = useRef<ReturnType<typeof createWaveform>>();
+    useEffect(() => {
+        if (!canvas.current) return;
+        const waveform = createWaveform(canvas.current, spacing);
+        wave.current = waveform;
+        return () => {
+            wave.current = undefined;
+            waveform.dispose();
+        };
+    }, [spacing]);
+    const push = useCallback((samples: Float32Array) => wave.current?.push(samples), []);
+    return { canvas, push };
 }
 
 const mergeFloat32Arrays = (arrays: Float32Array[]) => {
@@ -90,24 +93,19 @@ export const ChatVadInput = memo(function ChatVadInput() {
     const t = useTranslations('Products.sentio');
     const player = useSentioSpeech();
     useEffect(() => () => { player.setVoiceInput('Idle'); }, [player]);
-    const canvasRef = useRef<HTMLCanvasElement | null>(null)
-    const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
+    const { canvas, push: pushWaveform } = useWaveform(3);
     const { engine: asrEngine, settings: asrSettings } = useSentioAsrStore();
     const { chat, abort } = useChatWithAgent();
     const { startAudioTimer, stopAudioTimer } = useAudioTimer();
-    const waveData = useRef<Uint8Array | null>();
-    const drawId = useRef<number | null>(null);
 
     // 从 store 获取视觉检测配置
-    const { enabled: visionEnabled, showPreview, fps: visionFps } = useSentioVisionStore();
+    const { enabled: visionEnabled, showPreview } = useSentioVisionStore();
 
     // 添加视觉检测
     const {
         bindPreviewRef,
         hasFace,
         isTalking: isLipMoving,
-        startDetection: startVision,
-        stopDetection: stopVision,
         isConnected: visionConnected
     } = useVisionDetection();
 
@@ -131,20 +129,6 @@ export const ChatVadInput = memo(function ChatVadInput() {
     const recordingRef = useRef<Float32Array[]>([]);
     const segStartAtRef = useRef<number>(0);
     const isRecordingRef = useRef<boolean>(false);
-
-    // 根据配置启动视觉检测
-    useEffect(() => {
-        if (visionEnabled) {
-            console.log('[ChatVadInput] Starting vision detection with fps:', visionFps);
-            startVision(visionFps);
-        }
-        return () => {
-            if (visionEnabled) {
-                console.log('[ChatVadInput] Stopping vision detection');
-                stopVision();
-            }
-        };
-    }, [visionEnabled, visionFps, startVision, stopVision]);
 
     // 监测唇动状态变化，记录唇动开始时间
     useEffect(() => {
@@ -184,15 +168,9 @@ export const ChatVadInput = memo(function ChatVadInput() {
         baseAssetPath: getSrcPath("vad/"),
         onnxWASMBasePath: getSrcPath("vad/"),
         onFrameProcessed: (audio, frame) => {
-            // 每帧都保存到环形缓冲
-            ringPush({
-                ts: Date.now(),
-                data: frame.slice() // 复制一份
-            });
-
-            // 更新波形显示
-            const dataUnit8Array = convertFloat32ToAnalyseData(frame);
-            waveData.current = dataUnit8Array;
+            const samples = frame.slice();
+            ringPush({ ts: Date.now(), data: samples });
+            pushWaveform(samples);
         },
         onSpeechStart: () => {
             console.log('[VAD] Speech start detected');
@@ -219,7 +197,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
             // 从环形缓冲中取出起始时间以来的音频
             recordingRef.current = ringRef.current
                 .filter(f => f.ts >= startTs)
-                .map(f => f.data.slice()); // 复制音频数据
+                .map(f => f.data);
 
             console.log('[VAD Gate] Recording started from:', startTs,
                        'Buffered frames:', recordingRef.current.length);
@@ -281,64 +259,6 @@ export const ChatVadInput = memo(function ChatVadInput() {
         },
     });
 
-    useEffect(() => {
-        console.log('[ChatVadInput] Initializing canvas and VAD');
-        const dpr = window.devicePixelRatio || 1;
-        const canvas = document.getElementById('voice-input') as HTMLCanvasElement | null;
-
-        if (canvas) {
-            const { width: cssWidth, height: cssHeight } = canvas.getBoundingClientRect();
-            canvas.width = dpr * cssWidth;
-            canvas.height = dpr * cssHeight;
-            canvasRef.current = canvas;
-
-            const ctx = canvas.getContext('2d');
-            if (ctx) {
-                ctx.scale(dpr, dpr);
-                ctx.fillStyle = 'rgb(215, 183, 237)';
-                ctxRef.current = ctx;
-            }
-        }
-
-        const drawCanvas = () => {
-            const currentCanvas = canvasRef.current;
-            const currentCtx = ctxRef.current;
-            if (currentCanvas && currentCtx && waveData.current) {
-                const resolution = 3;
-                const dataArray = [].slice.call(waveData.current);
-                const lineLength = parseInt(`${currentCanvas.width / resolution}`);
-                const gap = parseInt(`${dataArray.length / lineLength}`);
-
-                currentCtx.clearRect(0, 0, currentCanvas.width, currentCanvas.height);
-                currentCtx.beginPath();
-                let x = 0;
-                for (let i = 0; i < lineLength; i++) {
-                    const v = dataArray.slice(i * gap, i * gap + gap).reduce((prev: number, next: number) => {
-                        return prev + next;
-                    }, 0) / gap;
-
-                    const y = (v - 128) / 128 * currentCanvas.height;
-
-                    currentCtx.moveTo(x, 16);
-                    if (currentCtx.roundRect) {
-                        currentCtx.roundRect(x, 16 - y, 2, y, [1, 1, 0, 0]);
-                    } else {
-                        currentCtx.rect(x, 16 - y, 2, y);
-                    }
-                    currentCtx.fill();
-                    x += resolution;
-                }
-                currentCtx.closePath();
-            }
-            drawId.current = requestAnimationFrame(drawCanvas);
-        };
-
-        drawId.current = requestAnimationFrame(drawCanvas);
-        return () => {
-            !!drawId.current && cancelAnimationFrame(drawId.current);
-        }
-    }, [])
-
     return (
         <div className='sentio-voice-input'>
             {/* 视频预览小窗口 - 使用 bindPreviewRef */}
@@ -369,7 +289,7 @@ export const ChatVadInput = memo(function ChatVadInput() {
             </div>}
 
             {/* 音频波形 */}
-            <canvas id="voice-input" className='h-full w-full' />
+            <canvas ref={canvas} id="voice-input" className='h-full w-full' />
         </div>
     )
 });
@@ -378,27 +298,22 @@ export const ChatVadInput = memo(function ChatVadInput() {
 export const ChatStreamInput = memo(function ChatStreamInput() {
     const t = useTranslations('Products.sentio');
     const player = useSentioSpeech();
-    const canvasRef = useRef<HTMLCanvasElement | null>(null)
-    const ctxRef = useRef<CanvasRenderingContext2D | null>(null)
+    const { canvas, push: pushWaveform } = useWaveform(10);
     const { chat, abort } = useChatWithAgent();
     const { engine, settings } = useSentioAsrStore();
-    const { getLastRecord, updateLastRecord, addChatRecord, deleteLastRecord } = useChatRecordStore.getState();
-    const waveData = useRef<Uint8Array | null>();
-    const drawId = useRef<number | null>(null);
+    const scope = useChatRecordStore(state => state.activeScope);
     const [engineLoading, setEngineLoading] = useState<boolean>(true);
     const engineReady = useRef<boolean>(false);
 
     // WebSocket 客户端引用
-    const asrWsClientRef = useRef<any>(null);
+    const asrWsClientRef = useRef<ReturnType<typeof createASRWebsocketClient> | null>(null);
 
     // 添加视觉检测相关
-    const { enabled: visionEnabled, showPreview, fps: visionFps } = useSentioVisionStore();
+    const { enabled: visionEnabled, showPreview } = useSentioVisionStore();
     const {
         bindPreviewRef,
         hasFace,
         isTalking: isLipMoving,
-        startDetection: startVision,
-        stopDetection: stopVision,
         isConnected: visionConnected
     } = useVisionDetection();
 
@@ -439,10 +354,8 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
      // VAD 上升沿 warm-up（在唇动还没来得及判定时，放宽门控）
     const lastVadStateRef = useRef(false);
     const lipWarmupUntilRef = useRef(0);
-    // 停止检查的定时器
-    const stopCheckId = useRef<number | null>(null);
 
-    const flushBuffered = useCallback((ws: any) => {
+    const flushBuffered = useCallback((ws: ReturnType<typeof createASRWebsocketClient>) => {
         for (const buf of audioBufferRef.current) {
             ws.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_PARTIAL_INPUT, buf);
         }
@@ -454,10 +367,6 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
     const runtimeRef = useRef({
         chat,
         abort,
-        getLastRecord,
-        updateLastRecord,
-        addChatRecord,
-        deleteLastRecord,
         handleSpeechEndFile,
         visionEnabled,
         visionConnected,
@@ -465,28 +374,10 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
     runtimeRef.current = {
         chat,
         abort,
-        getLastRecord,
-        updateLastRecord,
-        addChatRecord,
-        deleteLastRecord,
         handleSpeechEndFile,
         visionEnabled,
         visionConnected,
     };
-
-    // 启动视觉检测
-    useEffect(() => {
-        if (visionEnabled) {
-            startVision(visionFps);
-            forceFileModeRef.current = true;
-        }
-        return () => {
-            if (visionEnabled) {
-                stopVision();
-            }
-            if (stopCheckId.current) cancelAnimationFrame(stopCheckId.current);
-        };
-    }, [visionEnabled, visionFps, startVision, stopVision]);
 
     // 记录最近一次唇动时间 & 首次满足条件时做回带
     useEffect(() => {
@@ -508,7 +399,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                     isStreamingRef.current = true;
                     console.log('[Stream Gate] Starting stream with buffered audio');
                     const ws = asrWsClientRef.current;
-                    if (ws?.isConnected) flushBuffered(ws);
+                    if (ws?.isConnected()) flushBuffered(ws);
                 } else if (!engineReady.current) {
                     pendingStartRef.current = true; // 等 ENGINE_STARTED
                     console.log('[Stream Gate] Pending start - waiting for engine ready');
@@ -523,7 +414,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                 // 回带：把 ring 中 >= startTs 的帧先放进去
                 fileRecordingRef.current = ringRef.current
                     .filter(f => f.ts >= startTs)
-                    .map(f => f.data.slice());
+                    .map(f => f.data);
                 console.log('[Fallback] File-mode recording start at', startTs,
                             'frames:', fileRecordingRef.current.length);
             }
@@ -531,116 +422,37 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
         prevLipRef.current = isLipMoving;
     }, [flushBuffered, isLipMoving, visionEnabled, visionConnected]);
 
-    // 轮询停止条件
     useEffect(() => {
-        const tick = () => {
-            const runtime = runtimeRef.current;
-
-            // 流式模式停止检查
-            if (isStreamingRef.current) {
-                let shouldStop = false;
-
-                if (runtime.visionEnabled && runtime.visionConnected) {
-                    // 视觉启用时：只有在"VAD静音" 且 （无唇动 或 无人脸）时才停止
-                    const noRecentLip = Date.now() - lastLipTsRef.current > LIP_OFF_WINDOW;
-                    const vadSilent = !vadActiveRef.current && (Date.now() - lastVoiceTsRef.current > VAD_OFF_WINDOW);
-                    shouldStop = vadSilent && (noRecentLip || !hasFaceRef.current);
-                } else {
-                    // 视觉未启用时：仅看VAD
-                    shouldStop = !vadActiveRef.current && (Date.now() - lastVoiceTsRef.current > VAD_OFF_WINDOW);
-                }
-
-                if (shouldStop) {
-                    console.log('[Stream Gate] Stopping stream');
-                    isStreamingRef.current = false;
-                    const ws = asrWsClientRef.current;
-                    if (ws?.isConnected && engineReady.current) {
-                        ws.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_FINAL_INPUT, new Uint8Array());
-                    }
-                }
-            }
-
-            // 文件模式停止检查
-            if (forceFileModeRef.current && isFileRecRef.current) {
-                let shouldStop = false;
-
-                if (runtime.visionEnabled && runtime.visionConnected) {
-                    // 视觉启用时：无唇动或无人脸
-                    const noRecentLip = Date.now() - lastLipTsRef.current > LIP_OFF_WINDOW;
-                    shouldStop = (noRecentLip || !hasFaceRef.current) && !vadActiveRef.current;
-                } else {
-                    // 视觉未启用时：仅看VAD
-                    shouldStop = !vadActiveRef.current && (Date.now() - lastVoiceTsRef.current > VAD_OFF_WINDOW);
-                }
-
-                if (shouldStop) {
-                    const full = mergeFloat32Arrays(fileRecordingRef.current);
-                    fileRecordingRef.current = [];
-                    isFileRecRef.current = false;
-                    console.log('[Fallback] Submitting file-mode audio, len=', full.length);
-                    runtime.handleSpeechEndFile(full);
-                }
-            }
-            stopCheckId.current = requestAnimationFrame(tick);
-        };
-        stopCheckId.current = requestAnimationFrame(tick);
-
-        return () => {
-            if (stopCheckId.current) cancelAnimationFrame(stopCheckId.current);
-        };
-    }, []);
+        if (visionEnabled) forceFileModeRef.current = true;
+        else if (engineReady.current && !isFileRecRef.current) forceFileModeRef.current = false;
+    }, [visionEnabled]);
 
     useEffect(() => {
         let disposed = false;
-        const initCanvas = () => {
-            const dpr = window.devicePixelRatio || 1
-            const canvas = document.getElementById('voice-input') as HTMLCanvasElement
+        setEngineLoading(true);
+        forceFileModeRef.current = runtimeRef.current.visionEnabled;
 
-            if (canvas) {
-                const { width: cssWidth, height: cssHeight } = canvas.getBoundingClientRect()
+        // AudioWorklet keeps delivering silence. Check end-of-speech on those samples,
+        // independently of the display refresh rate.
+        function finishIfSilent(now: number) {
+            if (vadActiveRef.current || now - lastVoiceTsRef.current <= VAD_OFF_WINDOW) return;
+            const runtime = runtimeRef.current;
+            if (runtime.visionEnabled && runtime.visionConnected && hasFaceRef.current &&
+                now - lastLipTsRef.current <= LIP_OFF_WINDOW) return;
 
-                canvas.width = dpr * cssWidth
-                canvas.height = dpr * cssHeight
-                canvasRef.current = canvas
-
-                const ctx = canvas.getContext('2d')
-                if (ctx) {
-                    ctx.scale(dpr, dpr)
-                    ctx.fillStyle = 'rgb(215, 183, 237)'
-                    ctxRef.current = ctx
+            if (isStreamingRef.current) {
+                isStreamingRef.current = false;
+                if (asrWsClient.isConnected() && engineReady.current) {
+                    asrWsClient.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_FINAL_INPUT);
                 }
             }
-        }
-
-        const drawCanvas = () => {
-            const canvas = canvasRef.current
-            const ctx = ctxRef.current
-            if (canvas && ctx && waveData.current) {
-                const dataArray = [].slice.call(waveData.current)
-                const resolution = 10
-                const lineLength = parseInt(`${canvas.width / resolution}`)
-                const gap = parseInt(`${dataArray.length / lineLength}`)
-                ctx.clearRect(0, 0, canvas.width, canvas.height)
-                ctx.beginPath()
-                let x = 0
-                for (let i = 0; i < lineLength; i++) {
-                    const v = dataArray.slice(i * gap, i * gap + gap).reduce((prev: number, next: number) => {
-                        return prev + next
-                    }, 0) / gap
-
-                    const y = (v - 128) / 128 * canvas.height
-
-                    ctx.moveTo(x, 16)
-                    if (ctx.roundRect)
-                        ctx.roundRect(x, 16 - y, 2, y, [1, 1, 0, 0])
-                    else
-                        ctx.rect(x, 16 - y, 2, y)
-                    ctx.fill()
-                    x += resolution
-                }
-                ctx.closePath();
+            if (isFileRecRef.current) {
+                const full = mergeFloat32Arrays(fileRecordingRef.current);
+                fileRecordingRef.current = [];
+                isFileRecRef.current = false;
+                if (!runtime.visionEnabled && engineReady.current) forceFileModeRef.current = false;
+                void runtime.handleSpeechEndFile(full);
             }
-            drawId.current = requestAnimationFrame(drawCanvas);
         }
 
         const pushRing = (frame: PcmFrame) => {
@@ -649,14 +461,19 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
             if (ring.length > RING_N) ring.splice(0, ring.length - RING_N);
         }
 
+        const decoder = new TextDecoder();
+        const clearTranscript = () => {
+            const state = useChatRecordStore.getState();
+            if (state.activeScope === scope) state.setTranscript('');
+        };
         const asrWsClient = createASRWebsocketClient({
             engine: engine,
             config: settings,
             onMessage: (action: string, data: Uint8Array) => {
-                if (disposed) return;
+                if (disposed || useChatRecordStore.getState().activeScope !== scope) return;
                 const runtime = runtimeRef.current;
                 const recvAction = action as WS_RECV_ACTION_TYPE;
-                const recvData = new TextDecoder('utf-8').decode(data).trim();
+                const recvData = decoder.decode(data).trim();
                 switch (recvAction) {
                     case WS_RECV_ACTION_TYPE.ENGINE_INITIALZING:
                         console.log('[ASR WS] Engine initializing...');
@@ -665,6 +482,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         console.log('[ASR WS] Engine started successfully');
                         setEngineLoading(false);
                         engineReady.current = true;
+                        if (!runtime.visionEnabled && !isFileRecRef.current) forceFileModeRef.current = false;
                         if (handshakeTimerRef.current) {
                             clearTimeout(handshakeTimerRef.current);
                             handshakeTimerRef.current = null;
@@ -675,7 +493,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         const recentLip = now - lastLipTsRef.current <= LIP_OFF_WINDOW;
                         const warmupOk = now < lipWarmupUntilRef.current;
                        if (
-                            pendingStartRef.current &&
+                            pendingStartRef.current && !forceFileModeRef.current &&
                             hasFaceRef.current &&
                            !isStreamingRef.current &&
                            vadActiveRef.current &&
@@ -684,29 +502,27 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                             isStreamingRef.current = true;
                             pendingStartRef.current = false;
                             const ws = asrWsClientRef.current;
-                            if (ws?.isConnected) {
+                            if (ws?.isConnected()) {
                                 console.log('[Stream Gate] Late-start: flushing buffered audio after ENGINE_STARTED');
                                 flushBuffered(ws);
                             }
                         }
                         break;
-                    case WS_RECV_ACTION_TYPE.ENGINE_PARTIAL_OUTPUT:
-                        const lastChatRecord = runtime.getLastRecord();
-                        if (lastChatRecord && lastChatRecord.role == CHAT_ROLE.AI) {
-                            runtime.abort();
-                            runtime.addChatRecord({ role: CHAT_ROLE.HUMAN, think: "", content: recvData })
-                        } else {
-                            runtime.updateLastRecord({ role: CHAT_ROLE.HUMAN, think: "", content: recvData })
-                        }
+                    case WS_RECV_ACTION_TYPE.ENGINE_PARTIAL_OUTPUT: {
+                        const state = useChatRecordStore.getState();
+                        if (recvData && !state.transcript) runtime.abort();
+                        state.setTranscript(recvData);
                         break;
+                    }
                     case WS_RECV_ACTION_TYPE.ENGINE_FINAL_OUTPUT:
                         player.setVoiceInput('Idle');
-                        runtime.deleteLastRecord();
-                        runtime.chat(recvData);
+                        if (recvData) runtime.chat(recvData);
+                        else clearTranscript();
                         isStreamingRef.current = false; // 重置流式状态
                         audioBufferRef.current = [];     // 清空缓冲
                         break;
                     case WS_RECV_ACTION_TYPE.ENGINE_STOPPED:
+                        clearTranscript();
                         player.setVoiceInput('Idle');
                         console.log('[ASR WS] Engine stopped');
                         setEngineLoading(true);
@@ -715,6 +531,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         pendingStartRef.current = false;
                         break;
                     case WS_RECV_ACTION_TYPE.ERROR:
+                        clearTranscript();
                         player.setVoiceInput('Idle');
                         console.error('[ASR WS] Error:', recvData);
                         setEngineLoading(true);
@@ -731,8 +548,16 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         break;
                 }
             },
+            onClose: () => {
+                if (disposed) return;
+                clearTranscript();
+                engineReady.current = false;
+                isStreamingRef.current = false;
+                player.setVoiceInput('Idle');
+            },
             onError: (error: Error) => {
                 if (disposed) return;
+                clearTranscript();
                 console.error('[ASR WS] Connection error:', error);
                 addToast({
                     title: error.message,
@@ -807,7 +632,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                         }
                     }
 
-                    if (asrWsClient.isConnected && engineReady.current && shouldSend) {
+                    if (asrWsClient.isConnected() && engineReady.current && shouldSend) {
                         asrWsClient.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_PARTIAL_INPUT, chunk);
                     }
                 } catch(error: any) {
@@ -844,6 +669,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                     if (wasActive) player.setVoiceInput(isStreamingRef.current || isFileRecRef.current ? 'Thinking' : 'Idle');
                 }
                 lastVadStateRef.current = vadActiveRef.current;
+                if (isStreamingRef.current || isFileRecRef.current) finishIfSilent(now);
 
                 // 写入环形缓冲，用于回带
                 // The worklet posts a fresh structured clone. Both consumers only read it.
@@ -854,13 +680,11 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                     fileRecordingRef.current.push(chunk);
                 }
                 if (engineReady.current) {
-                    waveData.current = convertFloat32ToAnalyseData(chunk);
+                    pushWaveform(chunk);
                 }
             }
         );
 
-        initCanvas();
-        drawId.current = requestAnimationFrame(drawCanvas);
         asrWsClient.connect();
         void audioRecoder.start().then(() => {
             if (disposed) audioRecoder.stop();
@@ -871,17 +695,28 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
 
         return () => {
             disposed = true;
+            clearTranscript();
             player.setVoiceInput('Idle');
             audioRecoder.stop();
             asrWsClient.disconnect();
-            !!drawId.current && cancelAnimationFrame(drawId.current);
-            if (stopCheckId.current) cancelAnimationFrame(stopCheckId.current);
+            asrWsClientRef.current = null;
+            audioBufferRef.current = [];
+            fileRecordingRef.current = [];
+            ringRef.current = [];
+            engineReady.current = false;
+            isStreamingRef.current = false;
+            pendingStartRef.current = false;
+            isFileRecRef.current = false;
+            lastVadStateRef.current = vadActiveRef.current = false;
+            lastVoiceTsRef.current = lipWarmupUntilRef.current = 0;
+            prevLipRef.current = false;
+            lipOnTsRef.current = lastLipTsRef.current = 0;
             if (handshakeTimerRef.current) {
                 clearTimeout(handshakeTimerRef.current);
                 handshakeTimerRef.current = null;
             }
         }
-    }, [RING_N, engine, flushBuffered, player, settings, t])
+    }, [RING_N, engine, flushBuffered, player, pushWaveform, scope, settings, t])
 
     return (
         <div className='sentio-voice-input'>
@@ -910,7 +745,7 @@ export const ChatStreamInput = memo(function ChatStreamInput() {
                 <p className='text-xl font-bold'>{t('loading')}</p>
                 <Spinner color='warning' variant="dots" size='lg'/>
             </div>}
-            <canvas id="voice-input" className='h-full w-full' />
+            <canvas ref={canvas} id="voice-input" className='h-full w-full' />
         </div>
     )
 });

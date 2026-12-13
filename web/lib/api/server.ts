@@ -264,18 +264,18 @@ export function api_agent_stream(
 
 // =========================== VISION APIs ===========================
 
-export async function api_vision_get_list(): Promise<PROTOCOL.EngineDesc[]> {
+export async function api_vision_get_list(signal?: AbortSignal): Promise<PROTOCOL.EngineDesc[]> {
     const path = `${VISION_PATH}/engine`;
-    return get(path, null).then((response: PROTOCOL.EngineListResponse) => {
+    return get(path, signal).then((response: PROTOCOL.EngineListResponse) => {
         return response.data
     }).catch(() => {
         return [] as PROTOCOL.EngineDesc[]
     })
 }
 
-export async function api_vision_get_default(): Promise<PROTOCOL.EngineDesc | string> {
+export async function api_vision_get_default(signal?: AbortSignal): Promise<PROTOCOL.EngineDesc | string> {
     const path = `${VISION_PATH}/engine/default`;
-    return get(path, null).then((response: PROTOCOL.EngineDefaultResponse) => {
+    return get(path, signal).then((response: PROTOCOL.EngineDefaultResponse) => {
         return response.data || ""
     }).catch(() => {
         return ""

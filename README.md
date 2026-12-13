@@ -207,6 +207,7 @@ npx tsc --noEmit
 npm run lint
 
 # 对照基线，验证流式历史记录和角色逐帧更新
+node scripts/benchmark-stream.mjs 253ae59 --voice
 node scripts/benchmark-stream.mjs a852833
 node scripts/benchmark-rig.mjs a852833
 ```

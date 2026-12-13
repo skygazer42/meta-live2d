@@ -71,6 +71,9 @@
 .sentio-conversation > .sentio-records { width: min(29%, 380px); align-self: flex-start; pointer-events: auto; min-height: 0; padding: 4px 8px 8px 0; }
 .sentio-records { scrollbar-width: thin; scrollbar-color: #343c50 transparent; }
 .sentio-records:empty { display: none; }
+.sentio-records > [data-message] { flex-shrink: 0; }
+.sentio-earlier { align-self: center; flex-shrink: 0; min-height: 36px; padding: 4px 12px; font-size: 13px; color: var(--sentio-muted); }
+.sentio-earlier:hover, .sentio-earlier:focus-visible { text-decoration: underline; color: var(--sentio-text); }
 .sentio-message-row { width: 100%; }
 .sentio-message-author { padding: 0 3px; font-size: 11px; font-weight: 500; color: var(--sentio-muted); }
 .sentio-message { width: fit-content; border: 1px solid var(--sentio-border); border-radius: 4px 16px 16px; background: var(--sentio-glass); color: var(--sentio-text); backdrop-filter: blur(18px); }

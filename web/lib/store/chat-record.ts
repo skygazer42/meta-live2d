@@ -9,12 +9,12 @@ interface Reply {
 interface ChatRecordState {
     activeScope: string;
     chatRecord: ChatMessage[];
+    transcript: string;
+    setTranscript: (text: string) => void;
     setScope: (scope: string) => void;
     beginReply: (question: ChatMessage, placeholder: ChatMessage, cancel: () => void) => Reply;
     addChatRecord: (message: ChatMessage) => void;
     getLastRecord: () => ChatMessage | undefined;
-    updateLastRecord: (message: ChatMessage) => void;
-    deleteLastRecord: () => void;
     clearChatRecord: () => void;
 }
 
@@ -64,7 +64,7 @@ export function createChatRecordStore(getStorage: () => Pick<Storage, 'getItem' 
             const state = get();
             const chatRecord = change(state.chatRecord);
             persist(state.activeScope, chatRecord);
-            set({ chatRecord });
+            set({ chatRecord, transcript: '' });
         }
 
         function beginReply(question: ChatMessage, placeholder: ChatMessage, cancel: () => void): Reply {
@@ -134,16 +134,18 @@ export function createChatRecordStore(getStorage: () => Pick<Storage, 'getItem' 
         return {
             activeScope: defaultScope,
             chatRecord: [],
+            transcript: '',
+            setTranscript(text) {
+                if (text !== get().transcript) set({ transcript: text });
+            },
             beginReply,
             setScope(scope) {
                 interrupt?.();
                 const activeScope = scope || defaultScope;
-                set({ activeScope, chatRecord: read(activeScope) });
+                set({ activeScope, chatRecord: read(activeScope), transcript: '' });
             },
             addChatRecord: (message) => save(records => [...records, message]),
             getLastRecord: () => get().chatRecord.at(-1),
-            updateLastRecord: (message) => save(records => [...records.slice(0, -1), message]),
-            deleteLastRecord: () => save(records => records.slice(0, -1)),
             clearChatRecord: () => save(() => []),
         };
     });

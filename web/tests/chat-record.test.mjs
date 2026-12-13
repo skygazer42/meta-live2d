@@ -14,6 +14,39 @@ function historyStorage() {
 const message = (content) => ({ role: 'HUMAN', think: '', content });
 const answer = content => ({ role: 'AI', think: '', content });
 
+test('interim ASR corrections never overwrite or serialize history; only the final turn is saved', async t => {
+    const { createChatRecordStore } = await import(storePath);
+    const storage = historyStorage();
+    const writes = t.mock.method(storage, 'setItem');
+    const store = createChatRecordStore(() => storage);
+    const { setTranscript, addChatRecord, beginReply, setScope, clearChatRecord } = store.getState();
+    addChatRecord(answer('previous'));
+    const original = store.getState().chatRecord;
+    for (let i = 0; i < 1000; i++) {
+        setTranscript('revision ' + i);
+        assert.equal(store.getState().transcript, 'revision ' + i);
+        assert.equal(store.getState().chatRecord, original);
+    }
+    assert.equal(writes.mock.callCount(), 1);
+    const reply = beginReply(message('final'), answer('...'), assert.fail);
+    assert.equal(store.getState().transcript, '');
+    reply.update(answer('ok'));
+    reply.finish();
+    assert.equal(writes.mock.callCount(), 3);
+    setTranscript('cancelled');
+    setScope('other');
+    assert.equal(store.getState().transcript, '');
+    setScope('default');
+    const direct = beginReply(message('no partial'), answer('...'), assert.fail);
+    direct.update(answer('second'));
+    direct.finish();
+    assert.deepEqual(store.getState().chatRecord,
+        [answer('previous'), message('final'), answer('ok'), message('no partial'), answer('second')]);
+    setTranscript('discard');
+    clearChatRecord();
+    assert.equal(store.getState().transcript, '');
+});
+
 function installFrames(t) {
     const frames = new Map();
     let id = 0;
