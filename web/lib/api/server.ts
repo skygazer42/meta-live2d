@@ -93,11 +93,8 @@ export async function api_asr_infer_file(
     formData.append('sampleRate', String(sampleRate));
     formData.append('sampleWidth', String(sampleWidth));
 
-    return filePost(path, formData, signal).then((response: PROTOCOL.StringResponse) => {
-        return response.data;
-    }).catch(() => {
-        return "";
-    })
+    const response: PROTOCOL.StringResponse = await filePost(path, formData, signal);
+    return response.data;
 }
 
 // =========================== TTS APIs ===========================
@@ -399,8 +396,16 @@ export class VisionStreamClient {
         };
     }
 
-    sendFrame(base64jpeg: string, timestamp?: number): void {
+    resetTracking(): void {
+        if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'reset' }));
+    }
+
+    sendFrame(base64jpeg: string | Blob, timestamp?: number): void {
         if (this.ws?.readyState === WebSocket.OPEN) {
+            if (typeof base64jpeg !== 'string') {
+                this.ws.send(base64jpeg);
+                return;
+            }
             this.ws.send(JSON.stringify({
                 type: "frame",
                 data: base64jpeg,

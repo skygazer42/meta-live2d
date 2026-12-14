@@ -105,7 +105,11 @@ export function createChatRecordStore(getStorage: () => Pick<Storage, 'getItem' 
                     window.removeEventListener('pagehide', checkpoint);
                     document.removeEventListener('visibilitychange', onVisibilityChange);
                 }
-                checkpoint();
+                // A new turn can interrupt before the first token arrives.
+                if (latest === placeholder) {
+                    set({ chatRecord: prefix });
+                    persist(activeScope, prefix);
+                } else checkpoint();
             }
 
             interrupt = () => {

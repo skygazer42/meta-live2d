@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { ENGINE_TYPE, AppConfig, APP_TYPE } from "@/lib/protocol";
+import { ENGINE_TYPE, AppConfig, APP_TYPE, IFER_TYPE } from "@/lib/protocol";
 import {
     useSentioBasicStore,
     useSentioAsrStore,
@@ -15,7 +15,8 @@ import { AVATARS } from "../avatars/catalog";
 import * as CONSTANTS from '@/lib/constants';
 
 export function useAppConfig() {
-    const { enable: asrEnable, setEnable: setAsrEnable, engine: asrEngine, setEngine: setAsrEngine, settings: asrSettings, setSettings: setAsrSettings } = useSentioAsrStore();
+    const { enable: asrEnable, setEnable: setAsrEnable, engine: asrEngine, setEngine: setAsrEngine,
+        settings: asrSettings, setSettings: setAsrSettings, infer_type: asrType, setInferType: setAsrType } = useSentioAsrStore();
     const { enable: ttsEnable, setEnable: setTtsEnable, engine: ttsEngine, setEngine: setTtsEngine, setSettings: setTtsSettings, settings: ttsSettings } = useSentioTtsStore();
     const { setEnable: setAgentEnable, engine: agentEngine, setEngine: setAgentEngine, setSettings: setAgentSettings, settings: agentSettings } = useSentioAgentStore();
     const { background, setBackground } = useSentioBackgroundStore();
@@ -36,6 +37,7 @@ export function useAppConfig() {
             asr: {
                 name: asrEngine,
                 type: ENGINE_TYPE.ASR,
+                infer_type: asrType,
                 config: asrSettings,
             },
             tts: {
@@ -67,6 +69,7 @@ export function useAppConfig() {
     }
 
     const resetAppEngine = (engine?: string) => {
+        setAsrType(IFER_TYPE.NORMAL);
         setAsrEngine(engine || "default");
         setTtsEngine(engine || "default");
         setAgentEngine(engine || "default");
@@ -93,8 +96,10 @@ export function useAppConfig() {
     const setAppConfig = (config: AppConfig) => {
         if (!!config) {
             setAsrEnable(config.asr_enable);
-            config.asr && setAsrEngine(config.asr.name);
-            config.asr && setAsrSettings(config.asr.config);
+            const asr = config.asr;
+            setAsrType(asr?.infer_type ?? (asr?.name === asrEngine ? asrType : IFER_TYPE.NORMAL));
+            setAsrEngine(asr?.name || 'default');
+            setAsrSettings(asr?.config ?? {});
             setTtsEnable(config.tts_enable);
             config.tts && setTtsEngine(config.tts.name);
             config.tts && setTtsSettings(config.tts.config);

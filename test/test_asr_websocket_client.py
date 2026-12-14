@@ -12,7 +12,6 @@ import time
 import asyncio
 import websockets
 import logging
-import pyaudio
 import threading
 from enum import Enum
 import argparse
@@ -213,11 +212,14 @@ def test_asr_websocket_client_uses_current_engine_stream_protocol():
 class AudioRecorder:
     """音频录制器"""
     
-    def __init__(self, sample_rate=16000, channels=1, chunk_size=1024, format=pyaudio.paInt16):
+    def __init__(self, sample_rate=16000, channels=1, chunk_size=1024, format=None):
+        # Only the interactive recorder needs device drivers.
+        import pyaudio
+
         self.sample_rate = sample_rate
         self.channels = channels
         self.chunk_size = chunk_size  # PyAudio读取块大小
-        self.format = format
+        self.format = pyaudio.paInt16 if format is None else format
         self.audio = pyaudio.PyAudio()
         self.stream = None
         self.is_recording = False

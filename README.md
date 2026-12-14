@@ -49,6 +49,7 @@ Meta-Live2D 是一个面向 Web 的数字人交互平台，内置原创 Live2D �
 - **Sentio 暗色演播室界面**：顶部悬浮 HUD（当前角色与状态指示、免按键对话开关、画廊与设置直达）、左侧非遮挡对话流与融合式玻璃态输入坞，后端离线时提供清晰恢复提示。
 - **右下角项目挂件嵌入**：支持通过 `embed.js` / `iframe` 将透明底数字人助手嵌入任意文档站或业务页面，说明见 [`web/examples/README.md`](./web/examples/README.md)。
 - **语音链路**：支持实时/流式交互，可接入 ASR 与 TTS，并驱动实时口型同步与音频队列打断。
+- **[视觉与语音联动](./docs/vision-speech.md)** 支持按人脸或唇动确认发言。免按键模式下，检测到声音才向视觉服务发送画面，视觉不可用时暂停输入。
 - **Agent 扩展**：支持 OpenAI Compatible、Dify、FastGPT、Coze 等外部服务。
 - **Vision 模块**：支持人脸/唇形检测与 OpenCV 人脸检测能力。
 - **本地扩展与自定义角色**：支持 Docker 快速体验、本地源码开发，以及在浏览器内临时注册并持久化自定义 Live2D 角色。
@@ -220,6 +221,7 @@ node scripts/benchmark-rig.mjs a852833
 - [开发文档](./docs/developer_instrction.md)
 - [挂件嵌入示例](./web/examples/README.md)
 - [流式协议说明](./docs/streaming_protocol.md)
+- [免按键对话、视觉检测与性能复测](./docs/vision-speech.md)
 - [常见问题 Q&A](./docs/Q&A.md)
 
 ## Roadmap

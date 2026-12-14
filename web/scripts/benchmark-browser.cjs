@@ -259,10 +259,18 @@ async function measureVoice(browser, origin, direct = false) {
         await page.addInitScript(({ storageKey, history }) => {
             localStorage.setItem(storageKey, JSON.stringify(history));
             localStorage.setItem('sentio-asr-storage', JSON.stringify({ state: { infer_type: 'stream' }, version: 0 }));
-            // AudioWorklet receives synthetic silence, no device permissions are requested.
+            // Start a local utterance before simulating recognition results.
             navigator.mediaDevices.getUserMedia = async () => {
                 const context = new AudioContext({ sampleRate: 16000 });
-                return context.createMediaStreamDestination().stream;
+                const output = context.createMediaStreamDestination();
+                const tone = context.createOscillator();
+                tone.connect(output);
+                window.startTestSpeech = async () => {
+                    await context.resume();
+                    tone.start();
+                    tone.stop(context.currentTime + 0.25);
+                };
+                return output.stream;
             };
             window.writes = 0;
             const write = Storage.prototype.setItem;
@@ -273,25 +281,32 @@ async function measureVoice(browser, origin, direct = false) {
         }, { storageKey, history });
         await page.route('**/adh/common/v0/app/voice-perf', route => route.fulfill({ json: { code: 0, data: {
             type: 'Freedom', character, background: null, asr_enable: true, tts_enable: false,
-            asr: { name: 'funasrStreaming', config: {} }, agent: { name: 'Repeater', config: {} },
+            asr: { name: 'funasrStreaming', infer_type: 'stream', config: {} }, agent: { name: 'Repeater', config: {} },
             ext: { avatar_implementation: 'live2d', chat_mode: 'IMMSERSIVE', sound: false, lip_factor: 5 },
         } } }));
         await page.route('**/adh/agent/v0/engine', route => {
             questions.push(route.request().postDataJSON().data);
             return route.fulfill({ contentType: 'text/event-stream', body: 'event: TEXT\ndata: Confirmed\n\nevent: DONE\ndata: Done\n\n' });
         });
+        const audio = Promise.withResolvers();
         await page.routeWebSocket('**/adh/asr/v0/engine/stream', ws => {
             ws.onMessage(packet => {
-                if (Buffer.from(packet).subarray(0, 18).toString().trim() !== 'ENGINE_START') return;
+                const action = Buffer.from(packet).subarray(0, 18).toString().trim();
+                if (action === 'PARTIAL_INPUT') audio.resolve();
+                if (action !== 'ENGINE_START') return;
                 socket = ws;
                 ws.send(speechPacket('ENGINE_STARTED'));
             });
         });
         await page.goto(origin + '/sentio/voice-perf', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => document.querySelector('#voice-input') &&
+        await page.waitForFunction(() => window.startTestSpeech && document.querySelector('#voice-input') &&
             document.querySelector('.sentio-avatar-visual canvas') && !document.querySelector('img.sentio-avatar-visual') &&
             !document.querySelector('.sentio-voice-input p'));
         assert.ok(socket);
+        await page.mouse.click(5, 5);
+        await page.evaluate(() => window.startTestSpeech());
+        await Promise.race([audio.promise, new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('No ASR input')), 5000).unref())]);
         const revisions = Array.from({ length: 50 }, (_, i) => '部署步骤'.repeat(i + 1) + (i % 2 ? '服务' : '服'));
         const final = revisions.at(-1) + '。';
         const packets = direct ? [] : revisions.map(text => speechPacket('PARTIAL_OUTPUT', text));

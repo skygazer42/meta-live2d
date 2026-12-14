@@ -3,7 +3,7 @@ import { LogoIcon } from "@/components/icons/logo";
 import { Items } from "../items";
 import { Link, Switch, addToast } from "@heroui/react";
 import { MicrophoneIcon, ChatBubbleLeftRightIcon } from "@heroicons/react/24/outline";
-import { useSentioChatModeStore, useChatRecordStore, useSentioAsrStore } from "@/lib/store/sentio";
+import { useSentioChatModeStore, useSentioAsrStore } from "@/lib/store/sentio";
 import { CHAT_MODE } from "@/lib/protocol";
 import { useTranslations } from 'next-intl';
 import { SKYGAZER42_URL } from "@/lib/constants";
@@ -14,11 +14,9 @@ function ChatModeSwitch() {
     const t = useTranslations('Products.sentio');
     const { chatMode, setChatMode } = useSentioChatModeStore();
     const { enable } = useSentioAsrStore();
-    const clearChatRecord = useChatRecordStore(state => state.clearChatRecord);
     const onSelect = (isSelected: boolean) => {
-        if (enable) {
+        if (enable || !isSelected) {
             setChatMode(isSelected ? CHAT_MODE.IMMSERSIVE : CHAT_MODE.DIALOGUE)
-            clearChatRecord();   
         } else {
             addToast({
                 title: t('asrEnableTip'),
@@ -34,7 +32,7 @@ function ChatModeSwitch() {
             classNames={{ base: "sentio-mode-switch", wrapper: "sentio-mode-track", thumb: "sentio-mode-thumb", label: "sentio-mode-label" }}
             startContent={<MicrophoneIcon className="size-3.5" aria-hidden="true" />}
             endContent={<ChatBubbleLeftRightIcon className="size-3.5" aria-hidden="true" />}
-            isSelected={chatMode == CHAT_MODE.IMMSERSIVE}
+            isSelected={enable && chatMode === CHAT_MODE.IMMSERSIVE}
             onValueChange={onSelect}
         >
             {t('studio.immersiveMode')}

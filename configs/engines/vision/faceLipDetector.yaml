@@ -3,6 +3,7 @@ NAME: "FaceLipDetector"
 VERSION: "v1.0.0"
 DESC: "人脸检测与唇形识别引擎（简化版）"
 META: {
+  lip_detection: true,
   official: "",
   configuration: "",
   tips: "基于MediaPipe和GRU的本地视觉检测引擎，支持人脸追踪、唇形识别和头部姿态估计（简化版）",

@@ -73,6 +73,15 @@ class StreamBaseEngine(BaseEngine):
 class BaseVisionEngine(BaseEngine):
     """视觉处理引擎基类"""
 
+    def desc(self):
+        description = super().desc()
+        description.meta = {**description.meta, "binary_frames": True}
+        return description
+
+    def new_track(self):
+        """Return private tracking state for one ordered video stream."""
+        return None
+
     @abstractmethod
     async def run(self, input: VisionMessage, **kwargs) -> FaceDetectionResult:
         raise NotImplementedError

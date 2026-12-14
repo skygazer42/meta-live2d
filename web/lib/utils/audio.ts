@@ -9,13 +9,13 @@ export class AudioRecoder {
   private _audioWorkletNode: AudioWorkletNode | null = null;
   private _generation = 0;
   private _onFloat32AudioChunk?: (chunk: Float32Array) => void;
-  private _onUint8AudioChunk?: (chunk: Uint8Array) => void;
+  private _onUint8AudioChunk?: (chunk: Uint8Array, rms: number) => void;
 
   constructor(
     sampleRate = 16000, 
     channleCount = 1, 
     chunkSize = 16000 / 1000 * 60 * 2, // 60ms数据(字节数, 一个frame 16位, 2个byte)
-    onUint8AudioChunk?: (chunk: Uint8Array) => void,
+    onUint8AudioChunk?: (chunk: Uint8Array, rms: number) => void,
     onFloat32AudioChunk?: (chunk: Float32Array) => void
   ) {
     this._sampleRate = sampleRate;

@@ -2,7 +2,6 @@ import os, sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
 import asyncio
 import json
-import pyaudio
 from digitalHuman.protocol import *
 import websockets
 from websockets import ClientConnection
@@ -22,6 +21,8 @@ async def recv_message(ws: ClientConnection) -> Tuple[str, bytes]:
     return action, payload
 
 async def record_microphone(websocket: WebSocket):
+    import pyaudio
+
     FORMAT = pyaudio.paInt16
     CHANNELS = 1
     RATE = 16000

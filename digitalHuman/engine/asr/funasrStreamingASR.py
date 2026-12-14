@@ -2,6 +2,7 @@ import json
 import asyncio
 import websockets
 from fastapi import WebSocket, WebSocketDisconnect
+from starlette.websockets import WebSocketState
 from digitalHuman.utils import logger
 from digitalHuman.engine.builder import ASREngines
 from digitalHuman.protocol import *
@@ -12,40 +13,21 @@ __all__ = ["FunasrStreamingAsr"]
 #流式识别+一句话识别
 @ASREngines.register("funasrStreaming")
 class FunasrStreamingAsr(StreamBaseEngine):
-    async def _reset_sentence(self, funasrWebsocket: websockets.ClientConnection):
-        """重置说话识别, 防止连续识别添加标点符号"""
-        message = json.dumps(
-            {
-                "is_speaking": False,
-            }
-        )
-        await funasrWebsocket.send(message)
-        message = json.dumps(
-            {
-                "is_speaking": True,
-            }
-        )
-        await funasrWebsocket.send(message)
-
-    async def _task_send(self, adhWebsocket: WebSocket, funasrWebsocket: websockets.ClientConnection):
+    async def _task_send(self, adhWebsocket: WebSocket, funasrWebsocket: websockets.ClientConnection,
+                         ended: asyncio.Event):
         """
         funasr server -> adh server -> adh web
         """
         text_send = ""
         text_send_2pass_online = ""
-        text_send_2pass_offline = ""
         try:
             while True:
                 meg = await funasrWebsocket.recv()
                 meg = json.loads(meg)
-                wav_name = meg.get("wav_name", "demo")
-                text = meg["text"]
-                timestamp = ""
-                offline_msg_done = meg.get("is_final", False)
-                if "timestamp" in meg:
-                    timestamp = meg["timestamp"]
                 if "mode" not in meg:
                     continue
+                text = meg["text"]
+                offline_msg_done = meg.get("is_final", False)
                 if meg["mode"] == "online":
                     text_send += text
                 elif meg["mode"] == "offline":
@@ -54,18 +36,19 @@ class FunasrStreamingAsr(StreamBaseEngine):
                 else:
                     if meg["mode"] == "2pass-online":
                         text_send_2pass_online += text
-                        text_send = text_send_2pass_offline + text_send_2pass_online
+                        text_send = text_send_2pass_online
                     else:
                         offline_msg_done = True
-                        text_send_2pass_online = ""
-                        text_send = text_send_2pass_offline + text
-                        text_send_2pass_offline += text
+                        text_send = text
                 if offline_msg_done:
+                    # FunASR may end a sentence before the browser's silence timer.
+                    if not ended.is_set():
+                        await funasrWebsocket.send(json.dumps({"is_speaking": False}))
+                    await funasrWebsocket.send(json.dumps({"is_speaking": True}))
+                    ended.clear()
                     await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.ENGINE_FINAL_OUTPUT, text_send)
                     text_send = ""
                     text_send_2pass_online = ""
-                    text_send_2pass_offline = ""
-                    await self._reset_sentence(funasrWebsocket)
                 else:
                     await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.ENGINE_PARTIAL_OUTPUT, text_send)
         except WebSocketDisconnect:
@@ -76,7 +59,8 @@ class FunasrStreamingAsr(StreamBaseEngine):
             logger.error(f"FunasrStreamingAsr task_send error: {e}")
             await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.ERROR, str(e))
 
-    async def _task_recv(self, adhWebsocket: WebSocket, funasrWebsocket: websockets.ClientConnection, mode: str):
+    async def _task_recv(self, adhWebsocket: WebSocket, funasrWebsocket: websockets.ClientConnection,
+                         mode: str, ended: asyncio.Event):
         """
         adh web -> adh server -> funasr server
         """
@@ -102,25 +86,23 @@ class FunasrStreamingAsr(StreamBaseEngine):
                     case WS_RECV_ACTION_TYPE.PING:
                         await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.PONG.value, b"")
                     case WS_RECV_ACTION_TYPE.ENGINE_START:
-                        raise RuntimeError("FunasrStreamingAsr has benn started")
+                        raise RuntimeError("FunasrStreamingAsr already started")
                     case WS_RECV_ACTION_TYPE.ENGINE_PARTIAL_INPUT:
                         await funasrWebsocket.send(payload)
                     case WS_RECV_ACTION_TYPE.ENGINE_FINAL_INPUT:
-                        message = json.dumps(
-                            {
-                                "is_speaking": False
-                            }
-                        )
-                        await funasrWebsocket.send(message)
+                        if ended.is_set():
+                            continue
+                        ended.set()
+                        await funasrWebsocket.send(json.dumps({"is_speaking": False}))
+                        # The final binary frame also flushes engines waiting for audio.
                         await funasrWebsocket.send(payload)
                     case WS_RECV_ACTION_TYPE.ENGINE_STOP:
-                        await funasrWebsocket.close()
                         await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.ENGINE_STOPPED)
                         return
                     case _:
                         raise RuntimeError(f"FunasrStreamingAsr task_recv error: {action} not found")
         except WebSocketDisconnect:
-            logger.debug("funasrWebsocket closed, task_recv exit")
+            logger.debug("adhWebsocket closed, task_recv exit")
         except Exception as e:
             logger.error(f"FunasrStreamingAsr task_recv error: {e}")
             await WebSocketHandler.send_message(adhWebsocket, WS_SEND_ACTION_TYPE.ERROR, str(e))
@@ -133,8 +115,19 @@ class FunasrStreamingAsr(StreamBaseEngine):
         await WebSocketHandler.send_message(websocket, WS_SEND_ACTION_TYPE.ENGINE_INITIALZING)
         # 连接服务器
         async with websockets.connect(API_URL, subprotocols=["binary"], ping_interval=None) as funasrWebsocket:
-            # adh web -> adh server -> funasr server
-            task_recv = asyncio.create_task(self._task_recv(websocket, funasrWebsocket, MODE))
-            # funasr server -> adh server -> adh web
-            task_send = asyncio.create_task(self._task_send(websocket, funasrWebsocket))
-            await asyncio.gather(task_recv, task_send)
+            ended = asyncio.Event()
+            tasks = [
+                asyncio.create_task(self._task_recv(websocket, funasrWebsocket, MODE, ended)),
+                asyncio.create_task(self._task_send(websocket, funasrWebsocket, ended)),
+            ]
+            try:
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    task.result()
+            finally:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                if (websocket.client_state == WebSocketState.CONNECTED and
+                        websocket.application_state == WebSocketState.CONNECTED):
+                    await websocket.close()

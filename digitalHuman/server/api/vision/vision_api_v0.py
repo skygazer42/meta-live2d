@@ -7,6 +7,7 @@ import numpy as np
 from typing import Dict, Optional, List
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, UploadFile, Form
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.websockets import WebSocketState
 from digitalHuman.utils import logger
 from digitalHuman.protocol import *
 from digitalHuman.engine import EnginePool
@@ -139,14 +140,15 @@ async def api_vision_process_image(
 async def api_vision_stream(
         websocket: WebSocket,
         engine: str = Query(default="default"),
-        fps: int = Query(default=25, description="Frame rate"),
+        fps: int = Query(default=25, gt=0, description="Frame rate"),
         buffer_size: int = Query(default=10, description="Frame buffer size")
 ):
     """
     WebSocket端点：实时处理视频流
 
     协议：
-    Client -> Server: {"type": "frame", "data": "base64_image", "timestamp": float}
+    Client -> Server: binary JPEG or {"type": "frame", "data": "base64_image", "timestamp": float}
+    Send {"type": "reset"} before a new utterance to discard tracking history.
     Server -> Client: {"type": "result", "data": {...}}
     """
     await websocket.accept()
@@ -164,12 +166,18 @@ async def api_vision_stream(
         return
 
     process_interval = 1.0 / fps
-    last_process_time = 0
+    last_process_time = -float("inf")
+    track = vision_engine.new_track()
 
     try:
         while True:
-            # 接收消息
-            message = await websocket.receive_json()
+            packet = await websocket.receive()
+            if packet["type"] == "websocket.disconnect":
+                return
+            if packet.get("bytes") is not None:
+                message = {"type": "frame", "data": packet["bytes"]}
+            else:
+                message = json.loads(packet["text"])
             msg_type = message.get("type")
 
             if msg_type == "frame":
@@ -187,7 +195,7 @@ async def api_vision_stream(
                     )
 
                     # 处理图像
-                    result = await vision_engine.run(vision_msg)
+                    result = await vision_engine.run(vision_msg, track=track)
 
                     # 发送结果
                     await websocket.send_json({
@@ -211,6 +219,9 @@ async def api_vision_stream(
                         "reason": "fps_limit"
                     })
 
+            elif msg_type == "reset":
+                # Keep frame-rate accounting across turns.
+                track = vision_engine.new_track()
             elif msg_type == "config":
                 # 动态更新配置
                 new_config = message.get("config", {})
@@ -236,7 +247,8 @@ async def api_vision_stream(
             "message": str(e)
         })
     finally:
-        await websocket.close()
+        if websocket.client_state == WebSocketState.CONNECTED:
+            await websocket.close()
 
 
 # ========================= 多模态联动WebSocket ===========================
@@ -274,6 +286,7 @@ async def api_vision_multimodal(
     is_talking = False
     audio_buffer = []
     vision_history = deque(maxlen=10)
+    track = vision_eng.new_track()
     lip_event = asyncio.Event()
 
     try:
@@ -289,7 +302,7 @@ async def api_vision_multimodal(
                     frame=frame,
                     timestamp=message.get("timestamp")
                 )
-                result = await vision_eng.run(vision_msg)
+                result = await vision_eng.run(vision_msg, track=track)
 
                 # 保存历史
                 vision_history.append({

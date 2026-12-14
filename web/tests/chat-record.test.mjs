@@ -14,6 +14,23 @@ function historyStorage() {
 const message = (content) => ({ role: 'HUMAN', think: '', content });
 const answer = content => ({ role: 'AI', think: '', content });
 
+test('a new utterance before the first token does not leave a permanent placeholder', async () => {
+    const { createChatRecordStore } = await import(storePath);
+    const storage = historyStorage();
+    const store = createChatRecordStore(() => storage);
+    const { beginReply } = store.getState();
+    const old = beginReply(message('one'), answer('...'), () => {});
+    const next = beginReply(message('two'), answer('...'), assert.fail);
+    old.update(answer('late'));
+    next.update(answer('ok'));
+    next.finish();
+    const expected = [message('one'), message('two'), answer('ok')];
+    assert.deepEqual(store.getState().chatRecord, expected);
+    const restored = createChatRecordStore(() => storage);
+    restored.getState().setScope(store.getState().activeScope);
+    assert.deepEqual(restored.getState().chatRecord, expected);
+});
+
 test('interim ASR corrections never overwrite or serialize history; only the final turn is saved', async t => {
     const { createChatRecordStore } = await import(storePath);
     const storage = historyStorage();

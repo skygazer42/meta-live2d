@@ -4,6 +4,7 @@ import asyncio
 import os
 import threading
 from collections import deque
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -33,6 +34,27 @@ except Exception:
 __all__ = ["FaceLipDetector"]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+UPPER_LIP = np.array([13, 81, 82, 312, 311])
+LOWER_LIP = np.array([14, 178, 87, 317, 402])
+
+
+@dataclass
+class FaceTrack:
+    votes: deque
+    distances: deque = field(default_factory=lambda: deque(maxlen=25))
+    frame_index: int = 0
+    bbox: Optional[tuple] = None
+    mesh_key: object = field(default_factory=object)
+
+    def append_distance(self, landmarks: np.ndarray):
+        """Keep only the feature consumed by the temporal model."""
+        self.distances.append(abs(landmarks[13, 1] - landmarks[14, 1]) / 10.0)
+
+    def lost(self):
+        self.bbox = None
+        self.votes.clear()
+        self.distances.clear()
+        self.mesh_key = object()
 
 
 @VisionEngines.register("FaceLipDetector")
@@ -44,9 +66,7 @@ class FaceLipDetector(BaseVisionEngine):
         params = self._extract_parameters()
 
         # ========== 优化参数 ==========
-        self.detect_every_n = int(params.get("detect_every_n", 5))
-        self._frame_idx = 0
-        self._last_bbox = None
+        self.detect_every_n = max(1, int(params.get("detect_every_n", 5)))
         self._bbox_alpha = float(params.get("bbox_smooth_alpha", 0.6))
 
         # ========== MediaPipe 配置 ==========
@@ -85,17 +105,17 @@ class FaceLipDetector(BaseVisionEngine):
 
         # ========== 简化检测参数 ==========
         self.mar_threshold = float(params.get("mar_threshold", 0.03))
-        self.lip_moving_history = deque(maxlen=8)
-        self.d_normalized_history = deque(maxlen=25)
-        self.selected_landmarks_lst = deque(maxlen=50)
+        self.history_window = int(params.get("history_window", 8))
+        self.talking_min_frames = int(params.get("talking_min_frames", 3))
+        if not 1 <= self.talking_min_frames <= self.history_window:
+            raise ValueError("Invalid talking_min_frames for history_window")
 
         self.padding = int(params.get("padding", 20))
         self.fixed_size = int(params.get("fixed_size", 350))
         self.focal_distance = int(params.get("focal_distance", 600))
         self.spacing_distance_threshold = int(params.get("spacing_distance_threshold", 100))
 
-        self.has_person = False
-        self.is_talking = False
+        self._mesh_owner = None
         self.lock = threading.Lock()
 
         logger.info(f"[FaceLipDetector] Vision engine initialized with mediapipe backend: {self._mediapipe_backend}")
@@ -241,13 +261,16 @@ class FaceLipDetector(BaseVisionEngine):
             timestamp=getattr(input, "timestamp", None)
         )
 
-    async def process_frame(self, frame: np.ndarray, **kwargs) -> dict:
-        """处理单帧图像"""
-        return await asyncio.get_event_loop().run_in_executor(
-            None, self._process_frame_sync, frame
-        )
+    def new_track(self) -> FaceTrack:
+        return FaceTrack(deque(maxlen=self.history_window))
 
-    def _process_frame_sync(self, frame: np.ndarray) -> dict:
+    async def process_frame(self, frame: np.ndarray, *, track=None, **kwargs) -> dict:
+        # Independent image requests have no previous frame.
+        if not isinstance(track, FaceTrack):
+            track = self.new_track()
+        return await asyncio.to_thread(self._process_frame_sync, frame, track)
+
+    def _process_frame_sync(self, frame: np.ndarray, track: FaceTrack) -> dict:
         """同步处理单帧图像 - 简化版"""
         result = {
             "has_face": False,
@@ -259,14 +282,13 @@ class FaceLipDetector(BaseVisionEngine):
         }
 
         try:
-            self._frame_idx += 1
-
-            if self._frame_idx % self.detect_every_n == 1 or self._last_bbox is None:
+            track.frame_index += 1
+            if (track.frame_index - 1) % self.detect_every_n == 0 or track.bbox is None:
                 bbox = self._detect_face(frame)
                 if bbox:
-                    self._last_bbox = self._smooth_bbox(self._last_bbox, bbox)
+                    track.bbox = self._smooth_bbox(track.bbox, bbox, self._bbox_alpha)
             else:
-                bbox = self._last_bbox
+                bbox = track.bbox
 
             if bbox:
                 result["has_face"] = True
@@ -280,27 +302,29 @@ class FaceLipDetector(BaseVisionEngine):
                     result["face_distance"] = 50
 
                 face_roi = self._extract_face_roi(frame, bbox)
-                landmarks = self._detect_landmarks(face_roi)
+                landmarks = self._detect_landmarks(face_roi, track.mesh_key)
 
                 if landmarks is not None:
-                    is_talking, confidence = self._detect_lip_movement_simple(landmarks)
+                    is_talking, confidence = self._detect_lip_movement_simple(landmarks, track)
                     result["is_talking"] = is_talking
                     result["confidence"] = confidence
 
                     swing, nodding = self._calculate_head_pose(landmarks)
                     result["head_pose"] = {"swing": swing, "nodding": nodding}
+                else:
+                    track.lost()
+                    result.update(has_face=False, face_bbox=None, face_distance=0)
             else:
-                self._last_bbox = None
-                self.has_person = False
-                self.lip_moving_history.clear()
-                self.d_normalized_history.clear()
+                track.lost()
 
         except Exception as e:
+            track.lost()
+            result.update(has_face=False, is_talking=False, face_bbox=None, confidence=0.0)
             logger.error(f"[FaceLipDetector] Error processing frame: {e}")
 
         return result
 
-    def _detect_lip_movement_simple(self, landmarks: np.ndarray) -> Tuple[bool, float]:
+    def _detect_lip_movement_simple(self, landmarks: np.ndarray, track: FaceTrack) -> Tuple[bool, float]:
         """简化的唇动检测"""
         mar = self._calculate_mouth_aspect_ratio(landmarks)
         detected_mar = mar > self.mar_threshold
@@ -309,42 +333,32 @@ class FaceLipDetector(BaseVisionEngine):
         lstm_confidence = 0.0
 
         if self.use_lstm:
-            self.selected_landmarks_lst.append(landmarks)
-            if len(self.selected_landmarks_lst) >= 25:
-                distances = []
-                for lm in list(self.selected_landmarks_lst)[-25:]:
-                    _, d_norm = self._calculate_lip_distance(lm)
-                    distances.append(d_norm)
-
-                self.d_normalized_history = deque(distances, maxlen=25)
-
-                if len(self.d_normalized_history) >= 25 and self.session is not None:
-                    try:
-                        normalized = self._normalize(list(self.d_normalized_history))
-                        input_array = np.array(normalized, dtype=np.float32).reshape(1, 25, 1)
-
-                        with self.lock:
-                            y_pred = self.session.run([self.output_name], {self.input_name: input_array})
-
-                        predict = np.argmax(y_pred[0], axis=-1)
-                        detected_lstm = int(predict) == 1
-                        lstm_confidence = 0.6 if detected_lstm else 0.3
-                    except Exception as e:
-                        logger.debug(f"[FaceLipDetector] LSTM prediction error: {e}")
+            track.append_distance(landmarks)
+            if len(track.distances) == track.distances.maxlen:
+                try:
+                    values = np.asarray(track.distances)
+                    low, high = values.min(), values.max()
+                    if high != low:
+                        values = (values - low) / (high - low)
+                    inputs = values.astype(np.float32).reshape(1, 25, 1)
+                    y_pred = self.session.run([self.output_name], {self.input_name: inputs})
+                    detected_lstm = np.argmax(y_pred[0], axis=-1).item() == 1
+                    lstm_confidence = 0.6 if detected_lstm else 0.3
+                except Exception as e:
+                    logger.debug(f"[FaceLipDetector] LSTM prediction error: {e}")
 
         detected = detected_mar or detected_lstm
-        self.lip_moving_history.append(detected)
+        track.votes.append(bool(detected))
 
-        if len(self.lip_moving_history) >= 8:
-            talking_count = sum(self.lip_moving_history)
-            is_talking = talking_count >= 3
+        if len(track.votes) >= self.history_window:
+            is_talking = sum(track.votes) >= self.talking_min_frames
         else:
-            is_talking = detected
+            is_talking = bool(detected)
 
         mar_confidence = min(mar / self.mar_threshold, 1.0) if mar > 0 else 0
         confidence = max(mar_confidence, lstm_confidence)
 
-        if self._frame_idx % 30 == 0:
+        if track.frame_index % 30 == 0:
             logger.debug(
                 f"[FaceLipDetector] MAR: {mar:.3f}, Threshold: {self.mar_threshold:.3f}, Talking: {is_talking}"
             )
@@ -371,7 +385,8 @@ class FaceLipDetector(BaseVisionEngine):
         frame_height, frame_width, _ = frame.shape
 
         if self._mediapipe_backend == "solutions":
-            results = self.face_detection.process(rgb_frame)
+            with self.lock:
+                results = self.face_detection.process(rgb_frame)
 
             if not results.detections:
                 return None
@@ -443,7 +458,7 @@ class FaceLipDetector(BaseVisionEngine):
 
         return None
 
-    def _detect_landmarks(self, face_roi: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    def _detect_landmarks(self, face_roi: Optional[np.ndarray], mesh_key: object) -> Optional[np.ndarray]:
         """检测面部特征点"""
         if face_roi is None or face_roi.size == 0:
             return None
@@ -452,6 +467,10 @@ class FaceLipDetector(BaseVisionEngine):
 
         if self._mediapipe_backend == "solutions":
             with self.lock:
+                # Video-mode FaceMesh also carries native state between process calls.
+                if self._mesh_owner is not None and self._mesh_owner is not mesh_key:
+                    self.face_mesh.reset()
+                self._mesh_owner = mesh_key
                 output = self.face_mesh.process(rgb_face)
 
             if not output.multi_face_landmarks:
@@ -474,37 +493,12 @@ class FaceLipDetector(BaseVisionEngine):
 
     def _calculate_mouth_aspect_ratio(self, landmarks: np.ndarray) -> float:
         """计算嘴唇纵横比（MAR）- 简化版"""
-        upper_idx = np.array([13, 81, 82, 312, 311])
-        lower_idx = np.array([14, 178, 87, 317, 402])
-
         vertical = np.linalg.norm(
-            landmarks[upper_idx] - landmarks[lower_idx], axis=1
+            landmarks[UPPER_LIP] - landmarks[LOWER_LIP], axis=1
         ).mean()
         horizontal = np.linalg.norm(landmarks[61] - landmarks[291])
 
         return vertical / (horizontal + 1e-6)
-
-    def _calculate_lip_distance(self, landmarks: np.ndarray) -> Tuple[float, float]:
-        """计算唇部距离特征"""
-        mar = self._calculate_mouth_aspect_ratio(landmarks)
-        upper_lip = landmarks[13, 1]
-        lower_lip = landmarks[14, 1]
-        distance_upper_lip = abs(upper_lip - lower_lip)
-        d_norm = distance_upper_lip / 10.0
-
-        return mar, d_norm
-
-    def _normalize(self, data: list) -> list:
-        """MinMax归一化"""
-        data_array = np.array(data)
-        min_val = np.min(data_array)
-        max_val = np.max(data_array)
-
-        if max_val == min_val:
-            return data
-
-        normalized = (data_array - min_val) / (max_val - min_val)
-        return normalized.tolist()
 
     def _calculate_head_pose(self, landmarks: np.ndarray) -> Tuple[float, float]:
         """计算头部姿态角度"""

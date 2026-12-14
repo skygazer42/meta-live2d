@@ -61,15 +61,22 @@ export function useChatWithAgent(transport?: ChatTransport) {
     const sound = useSentioBasicStore(state => state.sound);
     const player = useSentioSpeech();
     const controller = useRef<AbortController | null>(null);
+    const playback = useRef<AbortController | null>(null);
     const conversationId = useRef("");
+
+    const stopPlayback = useCallback(() => {
+        playback.current?.abort();
+        playback.current = null;
+        player.stop();
+    }, [player]);
 
     const abort = useCallback(() => {
         controller.current?.abort();
         controller.current = null;
-        player.stop();
+        stopPlayback();
         player.setAwaitingReply(false);
         setChatting(false);
-    }, [player]);
+    }, [player, stopPlayback]);
 
     useEffect(() => {
         conversationId.current = "";
@@ -87,6 +94,8 @@ export function useChatWithAgent(transport?: ChatTransport) {
         const { activeScope, beginReply } = useChatRecordStore.getState();
         const isCurrent = () => !signal.aborted && useChatRecordStore.getState().activeScope === activeScope;
         const spoken = transport ? transport.speechEnabled : sound && ttsEnabled;
+        const audio = spoken ? new AbortController() : null;
+        playback.current = audio;
         if (spoken) void player.unlock();
 
         const reply = beginReply(
@@ -116,17 +125,18 @@ export function useChatWithAgent(transport?: ChatTransport) {
         }
 
         function speakThrough(end: number) {
+            if (!audio || audio.signal.aborted) return;
             const text = ttsTextPreprocess(content.slice(spokenUntil, end));
             spokenUntil = end;
             if (!text) return;
             speech = speech.then(async () => {
-                if (!isCurrent()) return;
-                const audio = transport
-                    ? await transport.synthesize(text, signal)
-                    : await api_tts_infer(ttsEngine, ttsSettings, text, signal);
-                if (audio && isCurrent()) player.enqueue(base64ToArrayBuffer(audio));
+                if (!isCurrent() || audio.signal.aborted) return;
+                const encoded = transport
+                    ? await transport.synthesize(text, audio.signal)
+                    : await api_tts_infer(ttsEngine, ttsSettings, text, audio.signal);
+                if (encoded && isCurrent() && !audio.signal.aborted) player.enqueue(base64ToArrayBuffer(encoded));
             }).catch(() => {
-                if (isCurrent()) addToast({ title: 'TTS', color: 'warning' });
+                if (isCurrent() && !audio.signal.aborted) addToast({ title: 'TTS', color: 'warning' });
             });
         }
 
@@ -195,7 +205,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
         else api_agent_stream(agentEngine, agentSettings, message, conversationId.current, signal, onEvent, onError);
     }
 
-    return { chat, abort, chatting, conversationId };
+    return { chat, abort, stopPlayback, chatting, conversationId };
 }
 
 function readChatAction(value: string): ChatAction | undefined {

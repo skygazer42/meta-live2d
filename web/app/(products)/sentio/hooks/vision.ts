@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { VisionStreamClient, api_vision_get_default, api_vision_get_list } from '@/lib/api/server';
 import { useSentioVisionStore } from '@/lib/store/sentio';
 import { blobToBase64 } from '@/lib/func';
+import { createSpeechGate, evidenceMs, type SpeechGate } from '@/lib/utils/speech-gate';
 import { startVisionFrames } from '@/lib/utils/vision-frames';
 
 function safeParse(s: string) {
@@ -29,62 +30,94 @@ function play(video: HTMLVideoElement, stream: MediaStream) {
   return video.play();
 }
 
-export function useVisionDetection() {
-  const { enabled, engine, fps, setEngine } = useSentioVisionStore();
-  const [isConnected, setIsConnected] = useState(false);
+interface Session {
+  gate: SpeechGate;
+  stream?: MediaStream;
+}
+
+export function useVisionDetection(active = true) {
+  const { enabled, engine, fps, setEngine, showPreview } = useSentioVisionStore();
+  const [session, setSession] = useState<Session>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
   const [hasFace, setHasFace] = useState(false);
   const [isTalking, setIsTalking] = useState(false);
-  const preview = useRef<HTMLVideoElement | null>(null);
-  const stream = useRef<MediaStream | null>(null);
 
   const bindPreviewRef = useCallback((element: HTMLVideoElement | null) => {
-    if (preview.current) preview.current.srcObject = null;
-    preview.current = element;
-    if (element && stream.current) {
-      void play(element, stream.current).catch(error => console.warn('[Vision] Preview unavailable', error));
+    if (element && session?.stream) {
+      void play(element, session.stream).catch(error => console.warn('[Vision] Preview unavailable', error));
+      return () => { element.srcObject = null; };
     }
-  }, []);
+  }, [session]);
 
   useEffect(() => {
-    if (!enabled || !Number.isFinite(fps) || fps <= 0) return;
-    const request = new AbortController();
-    let source: HTMLVideoElement | undefined;
-    let client: VisionStreamClient | undefined;
-    let frames: ReturnType<typeof startVisionFrames> | undefined;
-    const { signal } = request;
+    setFailed(false);
+    if (!active) return;
+    if (!enabled) {
+      setSession({ gate: createSpeechGate('off', () => {}) });
+      return () => setSession(undefined);
+    }
 
-    function stop() {
-      if (signal.aborted) return;
-      request.abort();
-      frames?.stop();
-      client?.close();
-      stream.current?.getTracks().forEach(track => track.stop());
-      stream.current = null;
-      if (source) source.srcObject = null;
-      if (preview.current) preview.current.srcObject = null;
-      setIsConnected(false);
+    const request = new AbortController();
+    const { signal } = request;
+    let source: HTMLVideoElement | undefined;
+    let stream: MediaStream | undefined;
+    let client: VisionStreamClient | undefined;
+    let currentGate: SpeechGate | undefined;
+    let frames: ReturnType<typeof startVisionFrames> | undefined;
+    let timeout: number | undefined = window.setTimeout(fail, 15000);
+    let previewExpiry: number | undefined;
+    let capturedAt = 0;
+
+    function clearPreview() {
+      window.clearTimeout(previewExpiry);
       setHasFace(false);
       setIsTalking(false);
     }
 
-    function fail(error: unknown) {
+    function stop() {
       if (signal.aborted) return;
-      console.error('[Vision] Detection stopped', error);
+      request.abort();
+      if (currentGate?.active) currentGate.finish(performance.now());
+      window.clearTimeout(timeout);
+      frames?.stop();
+      client?.close();
+      stream?.getTracks().forEach(track => track.stop());
+      if (source) source.srcObject = null;
+      setSession(undefined);
+      clearPreview();
+    }
+
+    function fail() {
+      if (signal.aborted) return;
       stop();
+      setFailed(true);
     }
 
     async function start() {
       const engines = await api_vision_get_list(signal);
-      if (signal.aborted || !engines.length) return;
-      if (!engines.some(item => item.name === engine)) {
+      if (signal.aborted) return;
+      if (!engines.length || !Number.isFinite(fps) || fps <= 0) return fail();
+      const selected = engines.find(item => item.name === engine);
+      if (!selected) {
+        // A missing lip detector must not silently switch to face-only matching.
+        if (engine && engine !== 'default') return fail();
         const fallback = await api_vision_get_default(signal);
         if (signal.aborted) return;
         const name = typeof fallback === 'string' ? fallback : fallback?.name;
-        // Updating the selection restarts this effect before requesting camera access.
         setEngine(engines.find(item => item.name === name)?.name || engines[0].name);
         return;
       }
-
+      const binary = selected.meta?.binary_frames === true;
+      const lip = selected.meta?.lip_detection ?? (selected.name !== 'OpenCVFaceDetector');
+      const gate = createSpeechGate(lip ? 'lip' : 'face', active => {
+        if (signal.aborted) return;
+        if (active && binary) client?.resetTracking();
+        if (!active) clearPreview();
+        frames?.setActive(active);
+      });
+      currentGate = gate;
+      window.clearTimeout(timeout);
       const media = await navigator.mediaDevices.getUserMedia({
         video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
         audio: false,
@@ -93,14 +126,16 @@ export function useVisionDetection() {
         media.getTracks().forEach(track => track.stop());
         return;
       }
-      stream.current = media;
+      stream = media;
+      for (const track of media.getVideoTracks()) track.addEventListener('ended', fail, { signal });
+      timeout = window.setTimeout(fail, 15000);
       const video = document.createElement('video');
       source = video;
       await play(video, media);
       if (signal.aborted) return;
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Vision canvas unavailable');
+      if (!ctx) return fail();
 
       async function capture() {
         if (document.hidden || !client?.isConnected() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
@@ -108,39 +143,47 @@ export function useVisionDetection() {
         if (!width || !height) return null;
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
+        capturedAt = performance.now();
         ctx.drawImage(video, 0, 0, width, height);
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
         if (signal.aborted || !blob) return null;
-        return blobToBase64(blob);
+        return binary ? blob : blobToBase64(blob);
       }
 
       client = new VisionStreamClient({
         engine, fps,
         onOpen() {
           if (signal.aborted) return;
-          setIsConnected(true);
-          frames = startVisionFrames(fps, capture, frame => client.sendFrame(frame, Date.now()), fail);
+          window.clearTimeout(timeout);
+          frames = startVisionFrames(fps, capture, frame => client.sendFrame(frame, Date.now()), fail, false);
+          setSession({ gate, stream: media });
         },
         onMessage(msg) {
           if (signal.aborted) return;
-          if (msg.type === 'error') return fail(msg.message);
+          if (msg.type === 'error') return fail();
           if (msg.type === 'skipped') return frames?.acknowledge();
           if (msg.type !== 'result' && msg.type !== 'vision_result') return;
-          frames?.acknowledge();
+          if (!frames?.acknowledge()) return;
           const raw = typeof msg.data === 'string' ? safeParse(msg.data) : msg.data;
           const d = raw?.result ?? raw?.data ?? raw ?? {};
-          setHasFace(toBool(d.has_face ?? d.hasFace ?? d.face ?? d.has_face_detected));
-          setIsTalking(toBool(d.is_talking ?? d.talking ?? d.isTalking ?? d.lip_moving ?? d.is_lip_moving));
+          const face = toBool(d.has_face ?? d.hasFace ?? d.face ?? d.has_face_detected);
+          const talking = lip && face && toBool(d.is_talking ?? d.talking ?? d.isTalking ?? d.lip_moving ?? d.is_lip_moving);
+          const now = performance.now();
+          if (!gate.observe(capturedAt, now, face, talking)) return;
+          window.clearTimeout(previewExpiry);
+          if (face) previewExpiry = window.setTimeout(clearPreview, evidenceMs - (now - capturedAt));
+          setHasFace(face);
+          setIsTalking(talking);
         },
-        onClose: stop,
+        onClose: fail,
         onError: fail,
       });
       client.connect();
     }
-
     void start().catch(fail);
     return stop;
-  }, [enabled, engine, fps, setEngine]);
+  }, [active, enabled, engine, fps, setEngine, attempt]);
 
-  return { bindPreviewRef, isConnected, hasFace, isTalking };
+  return { gate: session?.gate, bindPreviewRef, showPreview: showPreview && !!session?.stream,
+    hasFace, isTalking, failed, retry: () => retry(n => n + 1) };
 }

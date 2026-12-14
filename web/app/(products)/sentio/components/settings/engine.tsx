@@ -117,162 +117,45 @@ const EngineEnable = memo(function EngineEnable({
     );
 });
 
-function VisionInfo({ visible }: { visible: boolean }) {
-    if (!visible) return null;
-
-    return (
-        <div className="sentio-info">
-            <p className="text-sm font-medium mb-2">视觉检测说明：</p>
-            <ul className="text-xs space-y-1 text-gray-600 dark:text-gray-400">
-                <li>• 使用摄像头检测人脸和唇动</li>
-                <li>• 配合 VAD 实现精准语音识别</li>
-                <li>• 可有效过滤环境噪音</li>
-                <li>• 最近 300ms 内有唇动开始录音</li>
-                <li>• 超过 600ms 无唇动停止录音</li>
-            </ul>
-        </div>
-    );
-}
-
 function VisionUnavailable({ visible, reason }: { visible: boolean, reason: string }) {
+    const t = useTranslations('Products.sentio.settings.vision');
     if (!visible) return null;
 
     return (
         <div className="sentio-warning">
-            <p>当前环境没有可用视觉引擎，请安装兼容的 MediaPipe 运行时后重试，或先关闭视觉检测。</p>
+            <p>{t('noEngine')}</p>
             {reason && (
-                <p className="mt-2 break-words text-xs">原因: {reason}</p>
+                <p className="mt-2 break-words text-xs">{reason}</p>
             )}
         </div>
     );
 }
 
 const VisionSettings = memo(function VisionSettings({
-    visible,
-    fps,
-    showPreview,
-    setFps,
-    setShowPreview
+    selected, fps, showPreview, setFps, setShowPreview,
 }: {
-    visible: boolean,
-    fps: number,
-    showPreview: boolean,
-    setFps: (fps: number) => void,
-    setShowPreview: (show: boolean) => void
+    selected?: EngineDesc;
+    fps: number;
+    showPreview: boolean;
+    setFps: (fps: number) => void;
+    setShowPreview: (show: boolean) => void;
 }) {
-    if (!visible) return null;
-
+    const t = useTranslations('Products.sentio.settings.vision');
+    const lip = selected?.meta?.lip_detection ?? (selected?.name !== 'OpenCVFaceDetector');
     return (
         <div className="flex flex-col gap-4 w-full">
-            <p className="m-2 text-lg">详细参数配置</p>
-
-            <div className="space-y-6">
-                <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">性能设置</h4>
-
-                    <div className="space-y-2">
-                        <div className="flex justify-between items-center">
-                            <label className="text-sm font-medium">检测帧率</label>
-                            <span className="text-xs text-gray-500">{fps} FPS</span>
-                        </div>
-                        <Slider
-                            size="sm"
-                            step={1}
-                            minValue={5}
-                            maxValue={30}
-                            value={fps}
-                            onChange={(value) => setFps(Array.isArray(value) ? value[0] : value)}
-                            className="max-w-full"
-                            color="primary"
-                        />
-                        <div className="flex justify-between text-xs text-gray-400">
-                            <span>省电模式 (5-10)</span>
-                            <span>推荐 (10-15)</span>
-                            <span>高精度 (20-30)</span>
-                        </div>
-                    </div>
+            <div className="sentio-info text-sm leading-relaxed">
+                <strong className="text-foreground">{selected ? t(lip ? 'lipMode' : 'faceOnly') : t('unavailable')}</strong>
+                <p className="mt-1 text-xs">{t('policy')}</p>
+            </div>
+            <Slider label={t('fps')} size="sm" step={1} minValue={5} maxValue={30}
+                key={fps} defaultValue={fps} onChangeEnd={value => setFps(Array.isArray(value) ? value[0] : value)} />
+            <div className="sentio-setting-row">
+                <div>
+                    <p className="text-sm">{t('preview')}</p>
+                    <p className="mt-1 text-xs text-default-500">{t('previewHelp')}</p>
                 </div>
-
-                <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">显示设置</h4>
-
-                    <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
-                        <div>
-                            <label className="text-sm font-medium">摄像头预览</label>
-                            <p className="text-xs text-gray-500">在语音输入界面显示实时画面</p>
-                        </div>
-                        <Switch
-                            isSelected={showPreview}
-                            onValueChange={setShowPreview}
-                            size="sm"
-                            color="primary"
-                        />
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">检测逻辑</h4>
-
-                    <div className="bg-gray-50 dark:bg-gray-800 rounded-lg p-3">
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                            <div className="space-y-1">
-                                <span className="font-medium">唇动触发窗口</span>
-                                <p className="text-xs text-gray-500">最近 300ms 内有唇动</p>
-                            </div>
-                            <div className="space-y-1">
-                                <span className="font-medium">静默停止窗口</span>
-                                <p className="text-xs text-gray-500">超过 600ms 无唇动停止</p>
-                            </div>
-                            <div className="space-y-1">
-                                <span className="font-medium">起点回带时长</span>
-                                <p className="text-xs text-gray-500">从唇动开始前 200ms</p>
-                            </div>
-                            <div className="space-y-1">
-                                <span className="font-medium">环形缓冲长度</span>
-                                <p className="text-xs text-gray-500">保存最近 1.2 秒音频</p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 p-2 rounded">
-                        💡 这些参数由系统自动优化，通常无需手动调整
-                    </div>
-                </div>
-
-                <div className="space-y-4">
-                    <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300">技术信息</h4>
-
-                    <div className="bg-gray-50 dark:bg-gray-900 rounded-lg p-3">
-                        <div className="space-y-2 text-sm">
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">当前引擎:</span>
-                                <span className="font-mono text-green-600 dark:text-green-400">FaceLipDetector</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">算法架构:</span>
-                                <span className="font-mono">MediaPipe + LSTM</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">处理模式:</span>
-                                <span className="font-mono">本地实时</span>
-                            </div>
-                            <div className="flex justify-between">
-                                <span className="text-gray-600 dark:text-gray-400">推理类型:</span>
-                                <span className="font-mono">NORMAL</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
-                    <h4 className="text-sm font-medium text-yellow-800 dark:text-yellow-200 mb-2">性能建议</h4>
-                    <ul className="text-xs text-yellow-700 dark:text-yellow-300 space-y-1">
-                        <li>• 低配置设备建议使用 5-10 FPS</li>
-                        <li>• 确保摄像头光线充足以提高检测准确性</li>
-                        <li>• 保持人脸在摄像头画面中央位置</li>
-                        <li>• 关闭预览窗口可略微降低CPU占用</li>
-                    </ul>
-                </div>
+                <Switch isSelected={showPreview} onValueChange={setShowPreview} size="sm" aria-label={t('preview')} />
             </div>
         </div>
     );
@@ -383,7 +266,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
         }
 
         setIsLoadingEngineParams(true);
-        clearChatRecord();
+        if (engineType === ENGINE_TYPE.AGENT && engine !== value) clearChatRecord();
         engineParams.current = [];
         setEngine(value);
         if (engineList.current[value] && engineType !== ENGINE_TYPE.VISION) {
@@ -395,8 +278,6 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
     const runtimeRef = useRef({
         engine,
         settings,
-        setEnable,
-        setEngine,
         setInferType,
         getEngineParams,
         onEngineChange,
@@ -404,8 +285,6 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
     runtimeRef.current = {
         engine,
         settings,
-        setEnable,
-        setEngine,
         setInferType,
         getEngineParams,
         onEngineChange,
@@ -419,7 +298,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             const runtime = runtimeRef.current;
             const rawEngines = engines ?? [];
             const filterEngines = rawEngines.filter((currentEngine) => {
-                if (chatMode === CHAT_MODE.IMMSERSIVE) {
+                if (engineType === ENGINE_TYPE.ASR || chatMode === CHAT_MODE.IMMSERSIVE) {
                     return true;
                 }
                 return currentEngine.infer_type === IFER_TYPE.NORMAL;
@@ -444,15 +323,13 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             if (engineType === ENGINE_TYPE.VISION && names.length === 0) {
                 engineParams.current = [];
                 setIsLoadingEngineParams(false);
-                runtime.setEnable(false);
-                runtime.setEngine("");
                 api_get_engine_default(engineType).then((defaultEngine: string | EngineDesc) => {
                     if (disposed) return;
                     if (typeof defaultEngine !== "string") {
                         setVisionUnavailableReason(defaultEngine.meta?.tips || defaultEngine.desc || "");
                     }
                 }).catch(() => {
-                    setVisionUnavailableReason("");
+                    if (!disposed) setVisionUnavailableReason("");
                 });
                 return;
             }
@@ -460,7 +337,6 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             if (names.includes(runtime.engine)) {
                 setIsLoadingEngineParams(true);
                 engineParams.current = [];
-                runtime.setEngine(runtime.engine);
                 if (engineList.current[runtime.engine] && engineType !== ENGINE_TYPE.VISION) {
                     runtime.setInferType(engineList.current[runtime.engine].infer_type as IFER_TYPE);
                 }
@@ -468,6 +344,10 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                 return;
             }
 
+            if (engineType === ENGINE_TYPE.VISION && runtime.engine && runtime.engine !== 'default') {
+                setIsLoadingEngineParams(false);
+                return;
+            }
             api_get_engine_default(engineType).then((defaultEngine: string | EngineDesc) => {
                 if (disposed) return;
                 const name = typeof defaultEngine === 'string' ? defaultEngine : defaultEngine?.name;
@@ -476,9 +356,6 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                 } else {
                     setIsLoadingEngineParams(false);
                     if (engineType === ENGINE_TYPE.VISION) {
-                        setIsLoadingEngineParams(false);
-                        runtime.setEnable(false);
-                        runtime.setEngine("");
                         if (typeof defaultEngine !== "string") {
                             setVisionUnavailableReason(defaultEngine.meta?.tips || defaultEngine.desc || "");
                         }
@@ -489,12 +366,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             }).catch(() => {
                 if (disposed) return;
                 setIsLoadingEngineParams(false);
-                if (engineType === ENGINE_TYPE.VISION) {
-                    setIsLoadingEngineParams(false);
-                    runtime.setEnable(false);
-                    runtime.setEngine("");
-                    setVisionUnavailableReason("");
-                }
+                if (engineType === ENGINE_TYPE.VISION) setVisionUnavailableReason("");
             });
         }).catch((error) => {
             if (disposed) return;
@@ -504,9 +376,6 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
             setIsLoadingEngineParams(false);
             if (engineType === ENGINE_TYPE.VISION) {
                 engineParams.current = [];
-                setIsLoadingEngineParams(false);
-                runtimeRef.current.setEnable(false);
-                runtimeRef.current.setEngine("");
                 setVisionUnavailableReason("");
             }
         });
@@ -522,7 +391,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                         enable={enable}
                         onSelect={setEnable}
                         label={t('switch')}
-                        disabled={engineType === ENGINE_TYPE.VISION && (isLoadingEngineList || !hasAvailableEngine)}
+                        disabled={engineType === ENGINE_TYPE.VISION && !enable && (isLoadingEngineList || !hasAvailableEngine)}
                     />
 
                     {!isLoadingEngineList && !hasAvailableEngine && (
@@ -535,9 +404,9 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
                             </Button>
                         </div>
                     )}
-                    <VisionInfo visible={engineType === ENGINE_TYPE.VISION && hasAvailableEngine} />
+
                     <VisionUnavailable
-                        visible={engineType === ENGINE_TYPE.VISION && !isLoadingEngineList && !hasAvailableEngine && !!visionUnavailableReason}
+                        visible={engineType === ENGINE_TYPE.VISION && !isLoadingEngineList && !hasAvailableEngine}
                         reason={visionUnavailableReason}
                     />
 
@@ -554,7 +423,7 @@ export const EngineTab = memo(function EngineTab({ engineType }: { engineType: E
 
                             {engineType === ENGINE_TYPE.VISION ? (
                                 <VisionSettings
-                                    visible
+                                    selected={engineList.current[engine]}
                                     fps={visionStore.fps}
                                     showPreview={visionStore.showPreview}
                                     setFps={visionStore.setFps}

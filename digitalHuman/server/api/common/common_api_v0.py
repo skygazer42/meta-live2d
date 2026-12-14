@@ -9,10 +9,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, WebSocket
 from fastapi.responses import JSONResponse
+from digitalHuman.engine import EnginePool
+from digitalHuman.protocol import ENGINE_TYPE
 from digitalHuman.server.reponse import Response
 from digitalHuman.server.models import AppConfigResp
 from digitalHuman.server.ws import WebsocketManager
-from digitalHuman.utils import logger
+from digitalHuman.utils import config, logger
 from digitalHuman.utils.env import CONFIG_ROOT_PATH
 
 
@@ -101,6 +103,14 @@ def api_get_app_config(app_id: str):
         if app_id not in app_configs:
             raise KeyError(f"App config '{app_id}' not found")
         response.data = {key: value for key, value in app_configs[app_id].items() if key != "widget"}
+        asr = response.data.get("asr")
+        if asr:
+            name = asr.get("name", "default")
+            if name.lower() == "default":
+                name = config.SERVER.ENGINES.ASR.DEFAULT
+            pool = EnginePool()
+            if name in pool.listEngine(ENGINE_TYPE.ASR):
+                response.data["asr"] = {**asr, "infer_type": pool.getEngine(ENGINE_TYPE.ASR, name).inferType}
     except Exception as e:
         response.data = {}
         response.error(str(e))

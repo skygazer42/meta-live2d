@@ -5,6 +5,7 @@ import { StopCircleIcon, MicrophoneIcon, PaperAirplaneIcon } from '@heroicons/re
 import { useSentioAsrStore } from '@/lib/store/sentio';
 import { Input, Button, Spinner, addToast } from '@heroui/react';
 import { api_asr_infer_file } from '@/lib/api/server';
+import { IFER_TYPE } from '@/lib/protocol';
 import { useTranslations } from 'next-intl';
 import Recorder from 'js-audio-recorder';
 import { useChatWithAgent, useAudioTimer, type ChatTransport } from '../../hooks/chat';
@@ -25,8 +26,8 @@ export const ChatInput = memo(function ChatInput({ postProcess, active = true, p
     const t = useTranslations('Products.sentio');
     const [message, setMessage] = useState("");
     const [micState, setMicState] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle');
-    const { enable, engine: asrEngine, settings: asrSettings } = useSentioAsrStore();
-    const enableASR = project ? project.asrEnabled : enable;
+    const { enable, engine: asrEngine, settings: asrSettings, infer_type } = useSentioAsrStore();
+    const enableASR = project ? project.asrEnabled : enable && infer_type === IFER_TYPE.NORMAL;
     const { chat, abort, chatting } = useChatWithAgent(project?.transport);
     const player = useSentioSpeech();
     const playback = useSyncExternalStore(player.subscribe, player.getStatus, player.getStatus);

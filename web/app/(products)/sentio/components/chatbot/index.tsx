@@ -18,14 +18,17 @@ const ChatStreamInput = dynamic(() => import("./immersive").then(module => modul
 function FreedomChatBot() {
     const t = useTranslations('Products.sentio');
     const { chatMode } = useSentioChatModeStore();
-    const { infer_type } = useSentioAsrStore();
+    const { infer_type, enable } = useSentioAsrStore();
+    const handsFree = enable && chatMode === CHAT_MODE.IMMSERSIVE;
 
     return (
         <div className="sentio-conversation pointer-events-none z-10">
             <ChatRecord />
             <div className="sentio-composer-dock pointer-events-auto">
-                {chatMode == CHAT_MODE.IMMSERSIVE ? (infer_type == IFER_TYPE.NORMAL ? <ChatVadInput/> : <ChatStreamInput />) : <ChatInput />}
-                <p className="sentio-composer-hint">{t('studio.composerHint')}<span aria-hidden="true">·</span><kbd>Ctrl+M</kbd><span>{t('studio.micShortcut')}</span></p>
+                {handsFree ? (infer_type == IFER_TYPE.NORMAL ? <ChatVadInput/> : <ChatStreamInput />) : <ChatInput />}
+                {!handsFree && <p className="sentio-composer-hint">{t('studio.composerHint')}
+                    {enable && infer_type === IFER_TYPE.NORMAL && <><span aria-hidden="true">·</span><kbd>Ctrl+M</kbd><span>{t('studio.micShortcut')}</span></>}
+                </p>}
             </div>
         </div>
     )

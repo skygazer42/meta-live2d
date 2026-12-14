@@ -148,8 +148,19 @@
         "vision": {
           "title": "Vision",
           "enable": "Enable vision detection",
-          "description": "Use the camera to detect faces and lip movement.",
-          "help": "Adjust the frame rate and camera preview in the Vision tab."
+          "description": "Use the camera in hands-free mode. Frames are sent to the vision service only after sound is detected.",
+          "help": "Choose an engine and frame rate in Vision. If vision is unavailable, voice input pauses until you retry or choose microphone only.",
+          "unavailable": "Vision unavailable. Voice input paused.",
+          "noEngine": "No vision engine is available. Check the server configuration and retry, or select microphone only.",
+          "audioOnly": "Microphone only",
+          "faceOnly": "Face mode · Requires a face and sound, without checking lip movement",
+          "lipMode": "Lip mode · Requires a face, lip movement and sound",
+          "talking": "Face and lip movement detected",
+          "facePresent": "Face detected",
+          "policy": "Frame uploads pause between phrases. Streaming recognition ends a phrase after 700 ms of silence. File recognition uses voice activity detection.",
+          "fps": "Maximum frames per second",
+          "preview": "Camera preview",
+          "previewHelp": "Hiding the preview keeps detection active. Turn off vision to stop the camera."
         },
         "switch": "Switch",
         "selectEngine": "Select Engine",

@@ -126,6 +126,9 @@
 .sentio-composer-hint kbd { border: 1px solid var(--sentio-border); border-radius: 4px; padding: 0 4px; font-family: inherit; font-size: 11px; }
 .sentio-playback-notice { border: 1px solid var(--sentio-border); color: var(--sentio-accent); background: #171c2b; }
 .sentio-voice-input { display: flex; position: relative; flex-direction: column; align-items: center; justify-content: center; width: 100%; height: 58px; border: 1px solid var(--sentio-border); border-radius: var(--sentio-radius); background: var(--sentio-glass); }
+.sentio-camera-preview { position: absolute; right: 0; bottom: calc(100% + 12px); width: 128px; aspect-ratio: 4 / 3; object-fit: cover; border: 1px solid var(--sentio-border); border-radius: 12px; background: var(--sentio-canvas); }
+.sentio-voice-error { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 0 12px; font-size: 12px; line-height: 1.4; }
+.sentio-voice-error button { flex: none; color: var(--sentio-accent); text-decoration: underline; text-underline-offset: 3px; min-height: 36px; }
 
 .sentio-modal { max-height: calc(100dvh - 48px); border: 1px solid var(--sentio-border); border-radius: 22px; background: #121622; color: var(--sentio-text); box-shadow: 0 24px 100px rgba(2, 5, 15, 0.6), inset 0 1px rgba(224, 230, 255, 0.04); }
 .sentio-modal-wide { max-width: 960px; }

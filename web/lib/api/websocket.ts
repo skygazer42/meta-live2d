@@ -144,7 +144,6 @@ export class WebsocketClient {
             }
         };
         this._ws.onclose = () => {
-            this.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_STOP);
             if (this._onClose) {
                 this._onClose();
             }
@@ -158,6 +157,7 @@ export class WebsocketClient {
 
     public disconnect() {
         if (this._ws) {
+            if (this.isConnected()) this.sendMessage(WS_SEND_ACTION_TYPE.ENGINE_STOP);
             this._ws.close();
             this._ws = null;
         }
@@ -168,11 +168,8 @@ export class WebsocketClient {
     }
 
     public sendMessage(action: string, payload: string | Uint8Array = new Uint8Array(0)) {
-        const data = struct_message(action, payload);
         if (this._ws && this._ws.readyState === WebSocket.OPEN) {
-            this._ws.send(data);
-        } else {
-            // throw new Error('WebSocket is not connected');
+            this._ws.send(struct_message(action, payload));
         }
     }
 }

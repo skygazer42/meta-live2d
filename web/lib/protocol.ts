@@ -143,6 +143,8 @@ export interface EngineDesc {
     infer_type: IFER_TYPE;
     desc: string;
     meta: {
+        lip_detection?: boolean;
+        binary_frames?: boolean;
         official: string;
         configuration: string;
         tips: string;
@@ -152,6 +154,7 @@ export interface EngineDesc {
 
 export interface EngineConfig {
     name: string;
+    infer_type?: IFER_TYPE;
     type: ENGINE_TYPE;
     config: {};
 }

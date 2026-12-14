@@ -4,6 +4,8 @@
 
 通过WebSocket协议，客户端可以实时发送数据流并接收识别结果，支持部分识别结果和最终识别结果的实时返回。
 
+Sentio 开启[视觉辅助的免按键对话](./vision-speech.md)时，浏览器分别连接视觉和 ASR 服务。视觉连接使用 `/adh/vision/v0/stream`，语音连接使用 `/adh/asr/v0/engine/stream`。每句语音按顺序发送 `PARTIAL_INPUT` 和一次 `FINAL_INPUT`，等待 `FINAL_OUTPUT` 时，下一句的音频暂存在本地。视觉服务不接收音频。
+
 ## 架构设计
 
 流式ASR系统采用分层架构设计：
