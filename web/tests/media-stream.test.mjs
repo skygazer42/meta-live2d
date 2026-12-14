@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWaveform, drawWaveform } from '../lib/utils/waveform.ts';
-import { startVisionFrames } from '../lib/utils/vision-frames.ts';
+import { createCameraSampler, startVisionFrames } from '../lib/utils/vision-frames.ts';
 
 function drawing(t) {
     return {
@@ -55,6 +55,42 @@ test('waveform coalesces updates, sizes by CSS pixels and stops scheduling when 
     wave.dispose();
     assert.equal(cancelAnimationFrame.mock.callCount(), 1);
     assert.equal(disconnect.mock.callCount(), 1);
+});
+
+test('a frame must be presented after capture starts, and cancellation releases the waiter', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let callback;
+    const video = {
+        currentTime: 2,
+        requestVideoFrameCallback(fn) { callback = fn; return 7; },
+        cancelVideoFrameCallback(id) { assert.equal(id, 7); callback = null; },
+    };
+    const sampler = createCameraSampler(video);
+    const first = sampler.next();
+    callback(350, { presentationTime: 342 });
+    assert.equal(await first, 342);
+    const second = sampler.next();
+    sampler.reset();
+    assert.equal(callback, null);
+    assert.equal(await second, null);
+    const frozen = sampler.next();
+    t.mock.timers.tick(1001);
+    await assert.rejects(frozen, /Camera stopped/);
+    assert.equal(callback, null);
+});
+
+test('older camera clocks need a new frame counter for each observation', async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    let totalVideoFrames = 8;
+    const sampler = createCameraSampler({ getVideoPlaybackQuality: () => ({ totalVideoFrames }) });
+    sampler.reset();
+    const first = sampler.next();
+    totalVideoFrames++;
+    t.mock.timers.tick(32);
+    assert.ok(Number.isFinite(await first));
+    const stalled = sampler.next();
+    t.mock.timers.tick(1001);
+    await assert.rejects(stalled, /Camera stopped/);
 });
 
 test('vision waits for the previous reply and enforces the frame interval', async t => {

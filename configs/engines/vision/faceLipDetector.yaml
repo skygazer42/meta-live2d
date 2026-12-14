@@ -56,6 +56,14 @@ PARAMETERS: [
 
   # ========== 性能优化参数 ==========
   {
+    name: "mesh_pool_size",
+    description: "MediaPipe Solutions 视频跟踪器数量上限，按需分配",
+    type: "int",
+    required: false,
+    range: [1, 4],
+    default: 2
+  },
+  {
     name: "detect_every_n",
     description: "每N帧进行一次人脸检测（降低CPU占用）",
     type: "int",

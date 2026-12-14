@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import asyncio
 from typing import List, Dict, Any
 from digitalHuman.utils import config, logger
 from digitalHuman.protocol import *
@@ -34,83 +35,42 @@ def _build_unavailable_vision_desc(description: str) -> EngineDesc:
 
 
 
+def _describe_vision(name: str) -> EngineDesc:
+    # Opening settings must not allocate a camera model.
+    cfg = enginePool.vision_config(name)
+    return EngineDesc(
+        name=name, type=ENGINE_TYPE.VISION, infer_type=INFER_TYPE.NORMAL,
+        desc=cfg.get("DESC", ""), meta={**cfg.get("META", {}), "binary_frames": True},
+    )
+
+
 def get_vision_list() -> List[EngineDesc]:
-
-    try:
-        # 获取引擎名称列表
-        engines = list(enginePool.listEngine(ENGINE_TYPE.VISION))
-        logger.info(f"[Vision API] Available engines: {engines}")
-
-        # 返回引擎描述列表
-        result = []
-        for engine_name in engines:
-            try:
-                engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine_name)
-                result.append(engine.desc())
-            except Exception as e:
-                logger.error(f"[Vision API] Error getting engine {engine_name} desc: {e}")
-        return result
-    except Exception as e:
-        logger.error(f"[Vision API] Error getting engine list: {e}")
-        return []
+    return [_describe_vision(name) for name in enginePool.listEngine(ENGINE_TYPE.VISION)]
 
 
 def get_vision_default() -> EngineDesc:
+    vision = getattr(config.SERVER.ENGINES, "VISION", None)
+    name = getattr(vision, "DEFAULT", None)
+    if not name or name == "None":
+        name = next(iter(enginePool.listEngine(ENGINE_TYPE.VISION)), None)
+    if not name:
+        return _build_unavailable_vision_desc("No vision engine available")
     try:
-        # 检查配置中是否有VISION配置
-        if hasattr(config.SERVER, 'ENGINES') and hasattr(config.SERVER.ENGINES, 'VISION'):
-            default_name = getattr(config.SERVER.ENGINES.VISION, 'DEFAULT', None)
-
-            # 如果配置为None或空，尝试使用第一个可用引擎
-            if not default_name or default_name == 'None':
-                engines = list(enginePool.listEngine(ENGINE_TYPE.VISION))
-                if engines:
-                    default_name = engines[0]
-                    logger.info(f"[Vision API] No default configured, using first available: {default_name}")
-                else:
-                    logger.warning("[Vision API] No vision engines available")
-                    return _build_unavailable_vision_desc("No vision engine available")
-
-            # 获取引擎描述
-            engine = enginePool.getEngine(ENGINE_TYPE.VISION, default_name)
-            return engine.desc()
-        else:
-            # 没有VISION配置，尝试使用第一个可用引擎
-            engines = list(enginePool.listEngine(ENGINE_TYPE.VISION))
-            if engines:
-                default_name = engines[0]
-                engine = enginePool.getEngine(ENGINE_TYPE.VISION, default_name)
-                logger.info(f"[Vision API] Using first available engine as default: {default_name}")
-                return engine.desc()
-
-            # 没有可用引擎
-            return _build_unavailable_vision_desc("No vision engine available")
-
-    except Exception as e:
-        logger.error(f"[Vision API] Error getting default engine: {e}")
-        return _build_unavailable_vision_desc("Error getting default engine")
+        return _describe_vision(name)
+    except KeyError:
+        return _build_unavailable_vision_desc("Default vision engine unavailable")
 
 
 def get_vision_param(engine: str) -> List[ParamDesc]:
-
     try:
-        # 获取引擎实例
-        vision_engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine)
-
-        # 使用引擎的parameters方法获取参数
-        if hasattr(vision_engine, 'parameters'):
-            params = vision_engine.parameters()
-            logger.info(f"[Vision API] Engine {engine} has {len(params)} parameters")
-            return params
-
-        # 如果没有parameters方法，返回空列表
-        logger.info(f"[Vision API] Engine {engine} has no parameters method")
+        cfg = enginePool.vision_config(engine)
+        return [ParamDesc.model_validate(item) for item in cfg.get("PARAMETERS", ())]
+    except KeyError:
         return []
 
-    except Exception as e:
-        logger.error(f"[Vision API] Error getting parameters for engine {engine}: {e}")
-        return []
 
+async def load_vision_engine(name: str):
+    return await asyncio.to_thread(enginePool.getEngine, ENGINE_TYPE.VISION, name)
 
 
 class VisionEngineOutput(BaseResponse):
@@ -142,7 +102,7 @@ async def process_vision_frame(
     """
     try:
         # 获取引擎
-        vision_engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine_name)
+        vision_engine = await load_vision_engine(engine_name)
 
         # 创建消息
         vision_msg = VisionMessage(frame=frame)

@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+from importlib import import_module
 from ..builder import VisionEngines
 from ..engineBase import BaseVisionEngine
 from typing import List
@@ -8,6 +9,11 @@ from digitalHuman.utils import logger
 
 __all__ = ["VisionFactory"]
 
+_BUILTINS = {
+    "FaceLipDetector": ".faceLipDetector",
+    "OpenCVFaceDetector": ".opencvFaceDetector",
+}
+
 
 class VisionFactory():
     """
@@ -15,6 +21,8 @@ class VisionFactory():
     """
     @staticmethod
     def create(config: CN) -> BaseVisionEngine:
+        if config.NAME in _BUILTINS and config.NAME not in VisionEngines.list():
+            import_module(_BUILTINS[config.NAME], __package__)
         if config.NAME in VisionEngines.list():
             logger.info(f"[VisionFactory] Create engine: {config.NAME}")
             # 获取引擎类
@@ -28,4 +36,4 @@ class VisionFactory():
 
     @staticmethod
     def list() -> List:
-        return VisionEngines.list()
+        return list(dict.fromkeys([*_BUILTINS, *VisionEngines.list()]))

@@ -3,7 +3,7 @@ import { VisionStreamClient, api_vision_get_default, api_vision_get_list } from 
 import { useSentioVisionStore } from '@/lib/store/sentio';
 import { blobToBase64 } from '@/lib/func';
 import { createSpeechGate, evidenceMs, type SpeechGate } from '@/lib/utils/speech-gate';
-import { startVisionFrames } from '@/lib/utils/vision-frames';
+import { createCameraSampler, startVisionFrames } from '@/lib/utils/vision-frames';
 
 function safeParse(s: string) {
   try {
@@ -65,6 +65,7 @@ export function useVisionDetection(active = true) {
     let client: VisionStreamClient | undefined;
     let currentGate: SpeechGate | undefined;
     let frames: ReturnType<typeof startVisionFrames> | undefined;
+    let camera: ReturnType<typeof createCameraSampler> | undefined;
     let timeout: number | undefined = window.setTimeout(fail, 15000);
     let previewExpiry: number | undefined;
     let capturedAt = 0;
@@ -81,6 +82,7 @@ export function useVisionDetection(active = true) {
       if (currentGate?.active) currentGate.finish(performance.now());
       window.clearTimeout(timeout);
       frames?.stop();
+      camera?.reset();
       client?.close();
       stream?.getTracks().forEach(track => track.stop());
       if (source) source.srcObject = null;
@@ -113,6 +115,7 @@ export function useVisionDetection(active = true) {
       const gate = createSpeechGate(lip ? 'lip' : 'face', active => {
         if (signal.aborted) return;
         if (active && binary) client?.resetTracking();
+        camera?.reset();
         if (!active) clearPreview();
         frames?.setActive(active);
       });
@@ -134,16 +137,20 @@ export function useVisionDetection(active = true) {
       await play(video, media);
       if (signal.aborted) return;
       const canvas = document.createElement('canvas');
+      camera = createCameraSampler(video);
       const ctx = canvas.getContext('2d');
       if (!ctx) return fail();
 
       async function capture() {
-        if (document.hidden || !client?.isConnected() || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
+        if (document.hidden || !client?.isConnected()) return null;
+        const presented = await camera.next();
+        if (presented === null || signal.aborted || document.hidden ||
+            video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null;
         const { videoWidth: width, videoHeight: height } = video;
         if (!width || !height) return null;
         if (canvas.width !== width) canvas.width = width;
         if (canvas.height !== height) canvas.height = height;
-        capturedAt = performance.now();
+        capturedAt = presented;
         ctx.drawImage(video, 0, 0, width, height);
         const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.8));
         if (signal.aborted || !blob) return null;
@@ -169,7 +176,7 @@ export function useVisionDetection(active = true) {
           const face = toBool(d.has_face ?? d.hasFace ?? d.face ?? d.has_face_detected);
           const talking = lip && face && toBool(d.is_talking ?? d.talking ?? d.isTalking ?? d.lip_moving ?? d.is_lip_moving);
           const now = performance.now();
-          if (!gate.observe(capturedAt, now, face, talking)) return;
+          if (!gate.observe(capturedAt, now, face, talking, d.mouth_closed === true)) return;
           window.clearTimeout(previewExpiry);
           if (face) previewExpiry = window.setTimeout(clearPreview, evidenceMs - (now - capturedAt));
           setHasFace(face);

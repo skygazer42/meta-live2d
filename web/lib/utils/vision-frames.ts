@@ -1,3 +1,58 @@
+/** Wait for a newly presented camera frame. A frozen video can still have readyState=4. */
+export function createCameraSampler(video: HTMLVideoElement) {
+    let cancel: (() => void) | undefined;
+    let previous = -1;
+
+    function count() {
+        return video.getVideoPlaybackQuality?.().totalVideoFrames ?? video.currentTime;
+    }
+
+    return {
+        reset() {
+            cancel?.();
+            previous = count();
+        },
+        next(): Promise<number | null> {
+            return new Promise((resolve, reject) => {
+                let handle: number;
+                let poll: ReturnType<typeof setTimeout>;
+                const timeout = setTimeout(() => {
+                    clear();
+                    reject(new Error('Camera stopped delivering frames'));
+                }, 1000);
+                function clear() {
+                    clearTimeout(timeout);
+                    clearTimeout(poll);
+                    if (handle !== undefined) video.cancelVideoFrameCallback(handle);
+                    cancel = undefined;
+                }
+                cancel = () => {
+                    clear();
+                    resolve(null);
+                };
+                if (video.requestVideoFrameCallback) {
+                    handle = video.requestVideoFrameCallback((now, metadata) => {
+                        clear();
+                        resolve(Math.min(now, metadata.presentationTime));
+                    });
+                } else {
+                    const check = () => {
+                        const current = count();
+                        if (current === previous) {
+                            poll = setTimeout(check, 32);
+                            return;
+                        }
+                        previous = current;
+                        clear();
+                        resolve(performance.now());
+                    };
+                    check();
+                }
+            });
+        },
+    };
+}
+
 // One capture, encode and server response at a time. Never queue old camera frames.
 export function startVisionFrames<T>(
     fps: number,

@@ -15,6 +15,7 @@ import onnxruntime as ort
 
 from ..builder import VisionEngines
 from ..engineBase import BaseVisionEngine
+from .mesh_pool import MeshPool
 from digitalHuman.protocol import *
 from digitalHuman.utils import logger
 
@@ -43,6 +44,7 @@ class FaceTrack:
     votes: deque
     distances: deque = field(default_factory=lambda: deque(maxlen=25))
     frame_index: int = 0
+    mouth_closed: Optional[bool] = None
     bbox: Optional[tuple] = None
     mesh_key: object = field(default_factory=object)
 
@@ -51,6 +53,7 @@ class FaceTrack:
         self.distances.append(abs(landmarks[13, 1] - landmarks[14, 1]) / 10.0)
 
     def lost(self):
+        self.mouth_closed = None
         self.bbox = None
         self.votes.clear()
         self.distances.clear()
@@ -67,6 +70,7 @@ class FaceLipDetector(BaseVisionEngine):
 
         # ========== 优化参数 ==========
         self.detect_every_n = max(1, int(params.get("detect_every_n", 5)))
+        self.mesh_pool_size = int(params.get("mesh_pool_size", 2))
         self._bbox_alpha = float(params.get("bbox_smooth_alpha", 0.6))
 
         # ========== MediaPipe 配置 ==========
@@ -115,7 +119,6 @@ class FaceLipDetector(BaseVisionEngine):
         self.focal_distance = int(params.get("focal_distance", 600))
         self.spacing_distance_threshold = int(params.get("spacing_distance_threshold", 100))
 
-        self._mesh_owner = None
         self.lock = threading.Lock()
 
         logger.info(f"[FaceLipDetector] Vision engine initialized with mediapipe backend: {self._mediapipe_backend}")
@@ -128,6 +131,8 @@ class FaceLipDetector(BaseVisionEngine):
                     engine.close()
                 except Exception as e:
                     logger.debug(f"[FaceLipDetector] Failed to close {attr_name}: {e}")
+                finally:
+                    setattr(self, attr_name, None)
 
     def _extract_parameters(self) -> Dict[str, Any]:
         """从配置中提取参数"""
@@ -215,13 +220,16 @@ class FaceLipDetector(BaseVisionEngine):
                 min_detection_confidence=confidence
             )
 
-            self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-                static_image_mode=False,
-                refine_landmarks=False,
-                max_num_faces=1,
-                min_detection_confidence=confidence,
-                min_tracking_confidence=confidence
-            )
+            def create_mesh():
+                return mp.solutions.face_mesh.FaceMesh(
+                    static_image_mode=False,
+                    refine_landmarks=False,
+                    max_num_faces=1,
+                    min_detection_confidence=confidence,
+                    min_tracking_confidence=confidence,
+                )
+
+            self.face_mesh = MeshPool(create_mesh, self.mesh_pool_size)
             return
 
         detector_options = mp_vision.FaceDetectorOptions(
@@ -254,6 +262,7 @@ class FaceLipDetector(BaseVisionEngine):
         return FaceDetectionResult(
             has_face=result["has_face"],
             is_talking=result["is_talking"],
+            mouth_closed=result.get("mouth_closed"),
             face_bbox=result.get("face_bbox"),
             face_distance=result.get("face_distance", 0),
             head_pose=result.get("head_pose", {}),
@@ -307,6 +316,7 @@ class FaceLipDetector(BaseVisionEngine):
                 if landmarks is not None:
                     is_talking, confidence = self._detect_lip_movement_simple(landmarks, track)
                     result["is_talking"] = is_talking
+                    result["mouth_closed"] = track.mouth_closed
                     result["confidence"] = confidence
 
                     swing, nodding = self._calculate_head_pose(landmarks)
@@ -319,7 +329,7 @@ class FaceLipDetector(BaseVisionEngine):
 
         except Exception as e:
             track.lost()
-            result.update(has_face=False, is_talking=False, face_bbox=None, confidence=0.0)
+            result.update(has_face=False, is_talking=False, mouth_closed=None, face_bbox=None, confidence=0.0)
             logger.error(f"[FaceLipDetector] Error processing frame: {e}")
 
         return result
@@ -327,6 +337,8 @@ class FaceLipDetector(BaseVisionEngine):
     def _detect_lip_movement_simple(self, landmarks: np.ndarray, track: FaceTrack) -> Tuple[bool, float]:
         """简化的唇动检测"""
         mar = self._calculate_mouth_aspect_ratio(landmarks)
+        # A delayed majority vote is useful for onset but can outlast a closed mouth.
+        track.mouth_closed = bool(mar <= self.mar_threshold)
         detected_mar = mar > self.mar_threshold
 
         detected_lstm = False
@@ -466,12 +478,7 @@ class FaceLipDetector(BaseVisionEngine):
         rgb_face = cv2.cvtColor(face_roi, cv2.COLOR_BGR2RGB)
 
         if self._mediapipe_backend == "solutions":
-            with self.lock:
-                # Video-mode FaceMesh also carries native state between process calls.
-                if self._mesh_owner is not None and self._mesh_owner is not mesh_key:
-                    self.face_mesh.reset()
-                self._mesh_owner = mesh_key
-                output = self.face_mesh.process(rgb_face)
+            output = self.face_mesh.process(mesh_key, rgb_face)
 
             if not output.multi_face_landmarks:
                 return None

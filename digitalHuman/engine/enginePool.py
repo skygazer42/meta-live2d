@@ -25,6 +25,8 @@ class EnginePool():
         if not self._init:
             self._pool = defaultdict(dict)
             self._errors = defaultdict(dict)
+            self._vision_configs = {}
+            self._vision_lock = RLock()
             self._init = True
     
     # Single Instance
@@ -64,11 +66,20 @@ class EnginePool():
             self._register_engine(ENGINE_TYPE.LLM, LLMFactory, llmCfg, "LLM")
         logger.info(f"[EnginePool] LLM Engine default is {config.LLM.DEFAULT}.")
 
-        if hasattr(config, 'VISION') and config.VISION:
-            if hasattr(config.VISION, 'SUPPORT_LIST'):
-                for visionCfg in config.VISION.SUPPORT_LIST:
-                    self._register_engine(ENGINE_TYPE.VISION, VisionFactory, visionCfg, "Vision")
+        vision = getattr(config, 'VISION', None)
+        self._vision_configs = {
+            cfg.NAME: cfg for cfg in getattr(vision, 'SUPPORT_LIST', ())
+            if cfg.NAME in VisionFactory.list()
+        }
+
+    def vision_config(self, name: str) -> CN:
+        if name not in self._vision_configs:
+            raise KeyError(f"No such vision engine: {name}")
+        return self._vision_configs[name]
+
     def listEngine(self, engineType: ENGINE_TYPE) -> List[str]:
+        if engineType == ENGINE_TYPE.VISION:
+            return list(self._vision_configs)
         if engineType not in self._pool: return []
         return self._pool[engineType].keys()
 
@@ -78,6 +89,14 @@ class EnginePool():
         return dict(self._errors[engineType])
             
     def getEngine(self, engineType: ENGINE_TYPE, engineName: str) -> BaseEngine:
+        if engineType == ENGINE_TYPE.VISION:
+            cfg = self.vision_config(engineName)
+            with self._vision_lock:
+                if engineName not in self._pool[engineType]:
+                    self._register_engine(engineType, VisionFactory, cfg, "Vision")
+                if engineName not in self._pool[engineType]:
+                    raise RuntimeError(f"Vision engine {engineName} is unavailable")
+                return self._pool[engineType][engineName]
         if engineType not in self._pool:
             raise KeyError(f"[EnginePool] No such engine type: {engineType}")
         if engineName not in self._pool[engineType]:

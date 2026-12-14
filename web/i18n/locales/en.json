@@ -153,6 +153,7 @@
           "unavailable": "Vision unavailable. Voice input paused.",
           "noEngine": "No vision engine is available. Check the server configuration and retry, or select microphone only.",
           "audioOnly": "Microphone only",
+          "localVoice": "Microphone only · Speech is detected locally before audio is sent for transcription",
           "faceOnly": "Face mode · Requires a face and sound, without checking lip movement",
           "lipMode": "Lip mode · Requires a face, lip movement and sound",
           "talking": "Face and lip movement detected",

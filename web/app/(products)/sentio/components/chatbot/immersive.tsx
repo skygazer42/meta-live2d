@@ -8,7 +8,8 @@ import { useSentioAsrStore, useChatRecordStore, useSentioVisionStore } from '@/l
 import { api_asr_infer_file } from '@/lib/api/server';
 import { createASRWebsocketClient, WS_RECV_ACTION_TYPE as Receive, WS_SEND_ACTION_TYPE as Send } from '@/lib/api/websocket';
 import { createWaveform } from '@/lib/utils/waveform';
-import { AudioRecoder } from '@/lib/utils/audio';
+import { SpeechRecorder } from '@/lib/utils/audio';
+import { createSileroPackets, speechStartProbability, speechContinueProbability } from '@/lib/utils/pcm';
 import { convertFloat32ArrayToMp3 } from '@/lib/utils/mp3';
 import { createSpeechStream, packetMs, preRollMs, type SpeechGate } from '@/lib/utils/speech-gate';
 import { getSrcPath } from '@/lib/path';
@@ -33,6 +34,14 @@ function useWaveform(spacing: number) {
 }
 
 type InputProps = { gate: SpeechGate; fail: (reason: 'mic' | 'asr') => void };
+
+const silero = {
+    baseAssetPath: getSrcPath('vad/'),
+    onnxWASMBasePath: getSrcPath('vad/'),
+    model: 'legacy' as const,
+    positiveSpeechThreshold: speechStartProbability,
+    negativeSpeechThreshold: speechContinueProbability,
+};
 
 function FileInput({ gate, fail }: InputProps) {
     const t = useTranslations('Products.sentio');
@@ -76,10 +85,8 @@ function FileInput({ gate, fail }: InputProps) {
     }
 
     const vad = useMicVAD({
-        baseAssetPath: getSrcPath('vad/'),
-        onnxWASMBasePath: getSrcPath('vad/'),
+        ...silero,
         // Silero already includes this padding in onSpeechEnd's contiguous buffer.
-        model: 'legacy',
         preSpeechPadFrames: Math.ceil(preRollMs * 16 / 1536),
         onFrameProcessed: (_, frame) => {
             push(frame);
@@ -117,6 +124,26 @@ function FileInput({ gate, fail }: InputProps) {
     </>;
 }
 
+type FrameSink = ReturnType<typeof createSileroPackets>;
+
+function SileroMicrophone({ receive, fail, draw }: {
+    receive: FrameSink;
+    fail: InputProps['fail'];
+    draw: (samples: Float32Array) => void;
+}) {
+    const t = useTranslations('Products.sentio');
+    const vad = useMicVAD({
+        ...silero,
+        onFrameProcessed: ({ isSpeech }, frame) => {
+            if (receive(isSpeech, frame, performance.now())) draw(frame);
+        },
+    });
+    useEffect(() => {
+        if (vad.errored) fail('mic');
+    }, [vad.errored, fail]);
+    return vad.loading ? <Spinner size="sm" label={t('loading')} /> : null;
+}
+
 function StreamInput({ gate, fail }: InputProps) {
     const t = useTranslations('Products.sentio');
     const player = useSentioSpeech();
@@ -126,7 +153,7 @@ function StreamInput({ gate, fail }: InputProps) {
     const { chat, stopPlayback } = useChatWithAgent();
     const current = useRef({ chat, stopPlayback });
     current.current = { chat, stopPlayback };
-    const [ready, setReady] = useState(false);
+    const [ready, setReady] = useState<{ receive?: FrameSink }>();
 
     useEffect(() => {
         let disposed = false;
@@ -149,19 +176,21 @@ function StreamInput({ gate, fail }: InputProps) {
                 timeout = window.setTimeout(() => stop('asr'), 15000);
             },
         });
-        const recorder = new AudioRecoder(16000, 1, 16 * packetMs * 2, (pcm, rms) => {
+        const receive: typeof stream.push = (pcm, voiced, at) => {
             if (!disposed && started && client.isConnected()) {
-                stream.push(pcm, rms, performance.now());
+                stream.push(pcm, voiced, at);
             }
-        }, push);
+        };
+        // Each session owns exactly one microphone and one activity detector.
+        const recorder = gate.mode === 'off' ? null : new SpeechRecorder(receive, push, () => stop('mic'));
         function stop(reason?: 'mic' | 'asr') {
             if (disposed) return;
             disposed = true;
             window.clearTimeout(timeout);
-            stream.reset(performance.now());
+            stream.dispose(performance.now());
             clear();
             player.setVoiceInput('Idle');
-            recorder.stop();
+            recorder?.stop();
             client.disconnect();
             if (reason) fail(reason);
         }
@@ -173,8 +202,12 @@ function StreamInput({ gate, fail }: InputProps) {
                 if (action === Receive.ENGINE_STARTED && !started) {
                     window.clearTimeout(timeout);
                     started = true;
+                    if (!recorder) {
+                        setReady({ receive: createSileroPackets(receive) });
+                        return;
+                    }
                     void recorder.start().then(() => {
-                        if (!disposed) setReady(true);
+                        if (!disposed) setReady({});
                     }).catch(() => stop('mic'));
                     return;
                 }
@@ -189,13 +222,16 @@ function StreamInput({ gate, fail }: InputProps) {
                     const text = decoder.decode(data).trim();
                     if (text) current.current.chat(text);
                     else clear();
+                    if (stream.phase === 'queued') {
+                        timeout = window.setTimeout(() => stream.flush(performance.now()), packetMs);
+                    }
                 }
             },
             onClose: () => stop('asr'),
             onError: () => stop('asr'),
         });
 
-        setReady(false);
+        setReady(undefined);
         timeout = window.setTimeout(() => stop('asr'), 15000);
         try { client.connect(); } catch { stop('asr'); }
         return () => stop();
@@ -203,6 +239,7 @@ function StreamInput({ gate, fail }: InputProps) {
 
     return <>
         {!ready && <Spinner size="sm" label={t('loading')} />}
+        {ready?.receive && <SileroMicrophone receive={ready.receive} fail={fail} draw={push} />}
         <canvas ref={canvas} id="voice-input" className="h-full w-full" />
     </>;
 }
@@ -225,7 +262,7 @@ function HandsFree({ streaming }: { streaming: boolean }) {
             {showPreview && <video ref={bindPreviewRef} className="sentio-camera-preview" autoPlay playsInline muted />}
         </div>
         {!reason && gate && <p className="sentio-composer-hint" data-vision={gate.mode}>
-            {gate.mode === 'off' ? t('settings.vision.audioOnly') :
+            {gate.mode === 'off' ? t('settings.vision.localVoice') :
                 isTalking ? t('settings.vision.talking') : hasFace ? t('settings.vision.facePresent') :
                     gate.mode === 'face' ? t('settings.vision.faceOnly') : t('settings.vision.lipMode')}
         </p>}

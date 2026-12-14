@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 
-import cv2
 import json
 import base64
 import numpy as np
@@ -25,6 +24,8 @@ wsManager = WebsocketManager()
 
 
 def _decode_image(data: bytes | str) -> np.ndarray:
+    import cv2
+
     raw = base64.b64decode(data) if isinstance(data, str) else data
     frame = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
@@ -115,7 +116,7 @@ async def api_vision_process_image(
         vision_msg = VisionMessage(frame=frame)
 
         # 获取引擎并处理
-        vision_engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine)
+        vision_engine = await load_vision_engine(engine)
         config_dict = json.loads(config) if config else {}  # config 作为表单参数使用
         result = await vision_engine.run(vision_msg, **config_dict)
 
@@ -151,13 +152,12 @@ async def api_vision_stream(
     Send {"type": "reset"} before a new utterance to discard tracking history.
     Server -> Client: {"type": "result", "data": {...}}
     """
-    await websocket.accept()
-
     try:
         engine = resolve_vision_engine(engine)
         logger.info(f"[Vision API] WebSocket connected with engine: {engine}, fps: {fps}")
-        vision_engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine)
+        vision_engine = await load_vision_engine(engine)
     except (KeyError, RuntimeError) as e:
+        await websocket.accept()
         await websocket.send_json({
             "type": "error",
             "message": str(e)
@@ -165,6 +165,9 @@ async def api_vision_stream(
         await websocket.close()
         return
 
+    # The browser starts the microphone at onopen. Do not lose the beginning
+    # of the first utterance while the selected detector is still loading.
+    await websocket.accept()
     process_interval = 1.0 / fps
     last_process_time = -float("inf")
     track = vision_engine.new_track()
@@ -203,6 +206,7 @@ async def api_vision_stream(
                         "data": {
                             "has_face": result.has_face,
                             "is_talking": result.is_talking,
+                            "mouth_closed": result.mouth_closed,
                             "face_bbox": result.face_bbox,
                             "face_distance": result.face_distance,
                             "head_pose": result.head_pose,
@@ -270,7 +274,7 @@ async def api_vision_multimodal(
     try:
         vision_engine = resolve_vision_engine(vision_engine)
         logger.info(f"[Vision Multimodal] Connected - Vision: {vision_engine}, ASR: {asr_engine}")
-        vision_eng = enginePool.getEngine(ENGINE_TYPE.VISION, vision_engine)
+        vision_eng = await load_vision_engine(vision_engine)
         asr_eng = None
         if asr_engine and enable_audio:
             asr_eng = enginePool.getEngine(ENGINE_TYPE.ASR, asr_engine)
@@ -435,7 +439,7 @@ async def api_vision_batch_process(
 
     try:
         engine = resolve_vision_engine(engine)
-        vision_engine = enginePool.getEngine(ENGINE_TYPE.VISION, engine)
+        vision_engine = await load_vision_engine(engine)
         config_dict = json.loads(config) if config else {}  # config 作为表单参数使用
 
         for file in files:

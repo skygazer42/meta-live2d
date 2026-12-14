@@ -124,6 +124,7 @@ class FaceDetectionResult(BaseMessage):
     """人脸检测结果"""
     has_face: bool
     is_talking: bool
+    mouth_closed: Optional[bool] = None  # Current frame, independent of the rolling speech vote.
     face_bbox: Optional[List[int]] = None  # [x, y, width, height]
     face_distance: float = 0.0
     head_pose: Dict[str, float] = {}  # {"swing": angle, "nodding": angle}

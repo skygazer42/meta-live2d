@@ -256,19 +256,19 @@ async function measureVoice(browser, origin, direct = false) {
     let socket;
     page.on('pageerror', error => errors.push(error.message));
     try {
-        await page.addInitScript(({ storageKey, history }) => {
+        await page.addInitScript(({ storageKey, history, wav }) => {
             localStorage.setItem(storageKey, JSON.stringify(history));
             localStorage.setItem('sentio-asr-storage', JSON.stringify({ state: { infer_type: 'stream' }, version: 0 }));
             // Start a local utterance before simulating recognition results.
             navigator.mediaDevices.getUserMedia = async () => {
                 const context = new AudioContext({ sampleRate: 16000 });
                 const output = context.createMediaStreamDestination();
-                const tone = context.createOscillator();
-                tone.connect(output);
+                const speech = context.createBufferSource();
+                speech.buffer = await context.decodeAudioData(Uint8Array.from(atob(wav), c => c.charCodeAt(0)).buffer);
+                speech.connect(output);
                 window.startTestSpeech = async () => {
                     await context.resume();
-                    tone.start();
-                    tone.stop(context.currentTime + 0.25);
+                    speech.start();
                 };
                 return output.stream;
             };
@@ -278,7 +278,7 @@ async function measureVoice(browser, origin, direct = false) {
                 if (key === storageKey) window.writes++;
                 return write.call(this, key, value);
             };
-        }, { storageKey, history });
+        }, { storageKey, history, wav: fs.readFileSync(process.env.SENTIO_TEST_WAV || '../outputs/sentio-av-zh.wav', 'base64') });
         await page.route('**/adh/common/v0/app/voice-perf', route => route.fulfill({ json: { code: 0, data: {
             type: 'Freedom', character, background: null, asr_enable: true, tts_enable: false,
             asr: { name: 'funasrStreaming', infer_type: 'stream', config: {} }, agent: { name: 'Repeater', config: {} },

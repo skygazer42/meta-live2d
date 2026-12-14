@@ -9,6 +9,7 @@ import pytest
 
 from digitalHuman.engine import EnginePool
 from digitalHuman.engine.vision.faceLipDetector import FaceLipDetector
+from digitalHuman.engine.vision.mesh_pool import MeshPool
 from digitalHuman.protocol import ENGINE_TYPE, VisionMessage
 
 
@@ -49,8 +50,28 @@ def test_sliding_window_matches_reference_and_resets_after_tracking_loss(monkeyp
             np.testing.assert_array_equal(observed[-1], values.astype(np.float32).reshape(1, 25, 1))
     assert len(observed) == len(gaps) - 24
     track.lost()
+    assert track.mouth_closed is None
     assert engine._detect_lip_movement_simple(landmarks(0), track)[0] is False
     assert len(observed) == len(gaps) - 24
+
+
+@pytest.mark.asyncio
+async def test_instant_closure_does_not_rewrite_the_speech_vote(monkeypatch):
+    engine = detector()
+    monkeypatch.setattr(engine, "_detect_face", lambda frame: (1, 1, 20, 20))
+    gaps = iter([5] * 10 + [0, 0, None])
+
+    def detect(roi, key):
+        gap = next(gaps)
+        return landmarks(gap) if gap is not None else None
+
+    monkeypatch.setattr(engine, "_detect_landmarks", detect)
+    message = VisionMessage(frame=np.zeros((64, 64, 3), np.uint8))
+    track = engine.new_track()
+    for i in range(13):
+        data = await engine.run(message, track=track)
+        assert data.is_talking is (i < 12)
+        assert data.mouth_closed is (None if i == 12 else i >= 10)
 
 
 @pytest.mark.asyncio
@@ -84,6 +105,7 @@ def test_binary_and_legacy_camera_frames_share_policy_and_preserve_timestamps(ap
         first.send_bytes(image.tobytes())
         binary = first.receive_json()
         assert binary["type"] == "result" and not binary["data"]["has_face"]
+        assert binary["data"]["mouth_closed"] is None
         second.send_json({"type": "frame", "data": base64.b64encode(image).decode(), "timestamp": 111})
         legacy = second.receive_json()
         assert legacy == {"type": "result", "data": {**binary["data"], "timestamp": 111}}
@@ -99,8 +121,7 @@ def test_mediapipe_native_tracking_is_not_shared(monkeypatch):
     resets = []
     mesh = SimpleNamespace(reset=lambda: resets.append(True), process=lambda _: SimpleNamespace(multi_face_landmarks=[]))
     monkeypatch.setattr(engine, "_mediapipe_backend", "solutions")
-    monkeypatch.setattr(engine, "face_mesh", mesh)
-    monkeypatch.setattr(engine, "_mesh_owner", None)
+    monkeypatch.setattr(engine, "face_mesh", MeshPool(lambda: mesh, 1))
     a, b = engine.new_track(), engine.new_track()
     roi = np.zeros((32, 32, 3), dtype=np.uint8)
     for track in [a, a, b, b, a]:

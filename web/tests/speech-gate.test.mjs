@@ -11,7 +11,7 @@ function fixture(mode = 'lip') {
         start: () => events.push('start'), end: () => events.push('end'),
         send: pcm => sent.push(pcm[0]),
     });
-    const push = (index, voice) => stream.push(Uint8Array.of(index), voice ? .1 : 0, index * 20);
+    const push = (index, voice) => stream.push(Uint8Array.of(index), voice, index * 20);
     return { gate, stream, push, capture, sent, events };
 }
 
@@ -33,6 +33,8 @@ test('late visual confirmation preserves the beginning exactly once and produces
     for (let i = 0; i < 30; i++) push(i, i >= 20);
     assert.deepEqual(sent, []);
     gate.observe(440, 592, true, true);
+    assert.deepEqual(sent, Array.from({ length: 25 }, (_, i) => i + 5));
+    assert.deepEqual(events, ['start']);
     for (let i = 30; i <= 50; i++) push(i, true);
     assert.deepEqual(sent, Array.from({ length: 46 }, (_, i) => i + 5));
     for (let i = 51; i < 85; i++) push(i, false);
@@ -49,6 +51,21 @@ test('late visual confirmation preserves the beginning exactly once and produces
     gate.observe(1940, 1950, true, true);
     push(98, true);
     assert.deepEqual(sent.slice(-3), [96, 97, 98]);
+});
+
+test('a response after silence or detachment cannot start the recognizer', () => {
+    const stale = fixture();
+    stale.push(0, true);
+    stale.gate.observe(50, 720, true, true);
+    assert.deepEqual(stale.events, []);
+    const old = fixture();
+    old.push(0, true);
+    old.stream.dispose(20);
+    old.gate.observe(10, 40, true, true);
+    old.gate.begin(100);
+    old.gate.observe(120, 130, true, true);
+    assert.deepEqual(old.sent, []);
+    assert.deepEqual(old.events, []);
 });
 
 test('continuous lip observations renew permission, lost faces and stale observations stop packets', () => {
@@ -69,6 +86,52 @@ test('continuous lip observations renew permission, lost faces and stale observa
     gate.observe(4051, 5100, true, true);
     push(255, true);
     assert.equal(sent.at(-1), 203);
+});
+
+test('only sustained, recent lip closure can shorten the silence endpoint', () => {
+    for (const mode of ['lip', 'face', 'off', 'late', 'one', 'reopened', 'lost', 'legacy']) {
+        const f = fixture(mode === 'face' || mode === 'off' ? mode : 'lip');
+        f.push(0, true);
+        f.gate.observe(10, 15, true, true);
+        f.push(1, true);
+        for (let i = 2; i <= 26; i++) {
+            const now = i * 20;
+            if (i === 6 || i === 11 || i === 16 || i === 21) {
+                if (mode === 'one' && i !== 21 || mode === 'late' && i > 11) continue;
+                const closed = mode !== 'legacy' && !(mode === 'reopened' && i === 21);
+                f.gate.observe(now - 1, now, mode !== 'lost', mode !== 'legacy', closed);
+            }
+            f.push(i, false);
+            if (i < 26) assert.deepEqual(f.events, ['start']);
+        }
+        assert.deepEqual(f.events, mode === 'lip' ? ['start', 'end'] : ['start'], mode);
+        f.push(36, false);
+        assert.deepEqual(f.events, ['start', 'end']);
+    }
+});
+
+test('a short pause is one turn and an unrelated late lip movement cannot release old audio', () => {
+    const f = fixture();
+    f.push(0, true);
+    f.gate.observe(5, 6, true, true);
+    f.push(1, true);
+    f.gate.observe(100, 101, true, false, true);
+    f.gate.observe(300, 301, true, false, true);
+    f.push(20, false);
+    f.push(22, true);
+    f.push(26, false);
+    assert.deepEqual(f.events, ['start']);
+    const late = fixture();
+    late.push(0, true);
+    late.gate.observe(400, 410, true, true);
+    late.push(21, false);
+    late.push(35, false);
+    assert.deepEqual(late.events, []);
+    const slow = fixture();
+    slow.push(0, true);
+    slow.gate.observe(60, 410, true, true);
+    slow.push(21, false);
+    assert.deepEqual(slow.events, ['start']);
 });
 
 test('a lost face ends previously admitted speech even when there is continuous noise', () => {
@@ -141,6 +204,33 @@ test('pending audio is bounded and cancellation invalidates both the queue and l
     push(194, true);
     assert.deepEqual(sent.slice(-2), [156, 194]);
     assert.deepEqual(events, ['start', 'end', 'start', 'end', 'start']);
+});
+
+test('a complete short follow-up survives a delayed final only while its own evidence is fresh', () => {
+    for (const kind of ['fresh', 'expired', 'reset', 'lost', 'no-lips']) {
+        const { stream, push, gate, events, sent } = fixture();
+        push(0, true);
+        gate.observe(1, 10, true, true);
+        push(1, true);
+        push(36, false);
+        for (let i = 37; i <= 92; i++) {
+            push(i, i >= 44 && i <= 57);
+            if (i === 50 || i === 57) gate.observe(i * 20, i * 20 + 1, true, kind !== 'no-lips');
+            if (kind === 'lost' && i === 70) gate.observe(1400, 1401, false, false);
+        }
+        assert.deepEqual(events, ['start', 'end']);
+        assert.equal(gate.active, false);
+        const now = kind === 'expired' ? 2200 : 1930;
+        if (kind === 'reset') stream.reset(now);
+        assert.equal(stream.complete(now), kind !== 'reset');
+        stream.flush(now + 20);
+        stream.flush(now + 21);
+        if (kind === 'fresh') {
+            assert.deepEqual(events, ['start', 'end', 'start', 'end']);
+            assert.deepEqual(sent.slice(2), Array.from({ length: 55 }, (_, i) => i + 37));
+            assert.equal(stream.phase, 'waiting');
+        } else assert.deepEqual(sent, [0, 1]);
+    }
 });
 
 test('no late replay of expired speech, background noise or superseded camera evidence', () => {
