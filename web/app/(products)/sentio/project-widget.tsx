@@ -126,6 +126,7 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
                     <CharacterStage
                         implementation={config.ext.avatar_implementation ?? 'live2d'}
                         character={config.character}
+                        portraitOnError
                         getMouthOpen={() => player.mouthOpen(config.ext.lip_factor ?? 5)}
                     />
                 </div>

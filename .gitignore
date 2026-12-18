@@ -38,3 +38,6 @@ package-lock.json
 data
 volumes
 .DS_Store
+
+# Local widget credentials
+deploy/widget.env

@@ -1,0 +1,10 @@
+.git
+**/node_modules
+**/.next
+web/dist
+**/.env*
+**/__pycache__
+**/*.env
+**/*.key
+logs
+outputs

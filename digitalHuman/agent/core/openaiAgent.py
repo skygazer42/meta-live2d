@@ -45,7 +45,8 @@ class OpenaiApiAgent(BaseAgent):
                     base_url=API_URL,
                     api_key=API_KEY,
                     model=API_MODEL,
-                    messages=messages
+                    messages=messages,
+                    **({"max_tokens": 768} if context_messages else {}),
                 )) as chunks:
                     async for chunk in chunks:
                         if not chunk or not chunk.choices:
