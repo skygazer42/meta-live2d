@@ -136,8 +136,9 @@
       "avatar_implementation": "live2d"
     },
     "widget": {
-      "title": "Meta-Live2D 项目助手",
-      "welcome": "可以问我怎么启动和部署 Meta-Live2D。",
+      "title": "Skygazer 小伴",
+      "welcome": "想聊什么？点下方按钮，直接和我说。",
+      "companion": true,
       "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8880", "http://127.0.0.1:8880", "https://skygazer42.com"],
       "page_ids": ["deployment"],
       "knowledge_files": ["knowledge/meta-live2d/README.md", "knowledge/meta-live2d/deploy_instrction.md"],

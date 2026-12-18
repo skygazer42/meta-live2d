@@ -74,3 +74,9 @@ pnpm run build
 Provider credentials and live microphones are not required for the adapter unit
 tests. Those tests mock provider calls; live provider quota, ARM64 image builds,
 and browser microphone access require separate deployment checks.
+
+## Desktop voice conversation
+
+The embedded widget has an explicit Start voice conversation button. A pause ends a spoken turn, which is transcribed and sent automatically. Recording pauses during recognition and reply playback, then resumes. Ending the conversation, collapsing the widget or hiding the page releases the microphone. A session lasts up to two minutes, and fifteen seconds without speech ends capture without an ASR request.
+
+Text input remains available outside voice sessions. Users grant browser and operating-system microphone permissions themselves. The detector uses local audio volume and silence. Noisy environments may require retrying or using text. Existing server quotas and the 30-second audio limit still apply.

@@ -3,6 +3,7 @@ import { getLocale, getMessages } from 'next-intl/server';
 import {Providers} from "./providers";
 import type { Metadata } from 'next';
 import "@/styles/globals.css";
+import "@/styles/widget.css";
 // export const dynamic = 'error'
 
 export const metadata: Metadata = {
@@ -17,7 +18,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  
+
   const locale = await getLocale();
   const messages = await getMessages();
 

@@ -7,7 +7,7 @@ import { ChevronDownIcon } from '@heroicons/react/24/solid';
 import { createWidgetTransport, getWidgetConfig, type WidgetConfig } from '@/lib/api/widget';
 import { useChatRecordStore } from '@/lib/store/sentio';
 import { CharacterStage } from './components/character-stage';
-import { ChatInput } from './components/chatbot/input';
+import { WidgetConversation } from './components/chatbot/widget-conversation';
 import { ChatRecord } from './components/chatbot/record';
 import { SentioSpeechProvider, SpeechPlaybackNotice, useSentioSpeech } from './speech';
 
@@ -100,6 +100,7 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
 }) {
     const t = useTranslations('Products.sentio.widget');
     const player = useSentioSpeech();
+    const hasMessages = useChatRecordStore(state => state.chatRecord.length > 0);
     const transport = useMemo(
         () => createWidgetTransport(
             appId, hostOrigin ?? window.location.origin, getPageId, config.tts_enable && config.ext.sound !== false,
@@ -114,15 +115,15 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
     }, [open]);
 
     return (
-        <div className={open ? 'fixed inset-0 flex flex-col overflow-hidden rounded-2xl border border-default-200 bg-content1 text-foreground' : 'fixed inset-0'}
+        <div className={open ? `widget-panel ${hasMessages ? 'has-messages' : 'is-welcome'} fixed inset-0 flex flex-col overflow-hidden text-foreground` : 'fixed inset-0'}
             onKeyDown={event => {
                 if (event.key === 'Escape' && open) {
                     focused.current = true;
                     toggle(false);
                 }
             }}>
-            <div className={open ? 'flex min-h-24 shrink-0 items-center gap-3 border-b border-default-200 bg-content2 px-4' : 'absolute inset-0'}>
-                <div className={open ? 'relative size-[76px] shrink-0' : 'absolute inset-0'}>
+            <div className={open ? 'widget-panel-header' : 'absolute inset-0'}>
+                <div className={open ? 'widget-panel-avatar' : 'absolute inset-0'}>
                     <CharacterStage
                         implementation={config.ext.avatar_implementation ?? 'live2d'}
                         character={config.character}
@@ -133,10 +134,11 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
                 {open && (
                     <>
                         <div className="min-w-0 flex-1">
-                            <h1 className="break-words text-sm font-semibold">{config.widget.title}</h1>
+                            <span className="widget-panel-eyebrow">SKYGAZER COMPANION</span>
+                            <h1 className="widget-panel-title">{config.widget.title}</h1>
                         </div>
                         <button ref={close} type="button" aria-label={t('collapse')}
-                            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-default-200 focus-visible:outline focus-visible:outline-primary"
+                            className="widget-panel-collapse"
                             onClick={() => { focused.current = true; toggle(false); }}>
                             <ChevronDownIcon className="size-5" aria-hidden="true" />
                         </button>
@@ -149,10 +151,10 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
                 )}
             </div>
             {historyReady && <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'hidden'} aria-label={config.widget.title}>
-                <p className="px-4 pt-3 text-sm text-default-600">{config.widget.welcome}</p>
-                {open && <ChatRecord className="min-h-0 flex-1" />}
+                <p className="widget-panel-welcome">{config.widget.welcome}</p>
+                {open && <ChatRecord className="widget-panel-history min-h-0 flex-1" />}
                 <SpeechPlaybackNotice className="self-start px-4 pb-2 text-xs text-primary" />
-                <ChatInput active={open} project={{ transport, asrEnabled: config.asr_enable }} />
+                <WidgetConversation active={open} transport={transport} asrEnabled={config.asr_enable} />
             </section>}
         </div>
     );
