@@ -5,6 +5,8 @@ const withNextIntl = createNextIntlPlugin();
 const nextConfig: NextConfig = {
   // pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
   // output: 'export',
+  basePath: '/meta-live2d',
+  output: 'standalone',
   distDir: './dist',
   // 防止dev模式下模拟立即卸载组件和重新挂载组件的行为
   reactStrictMode: false,

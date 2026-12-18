@@ -184,6 +184,24 @@ async def test_discarding_a_chat_reply_closes_the_provider_stream(monkeypatch):
 
 
 def test_speech_routes_use_registered_engine_and_scoped_session(appClient, monkeypatch):
+    # Keep registered-engine coverage independent from the deployment's provider.
+    original_get_project = widget_api.get_project
+
+    async def registered_project(app_id):
+        project = await original_get_project(app_id)
+        project["widget"]["engines"]["asr"] = {
+            "name": "Dify", "env": {
+                "api_server": "SENTIO_WIDGET_ASR_API_SERVER",
+                "api_key": "SENTIO_WIDGET_ASR_API_KEY",
+                "username": "SENTIO_WIDGET_ASR_USERNAME",
+            },
+        }
+        project["widget"]["engines"]["tts"] = {
+            "name": "EdgeTTS", "config": {"voice": "zh-CN-XiaoxiaoNeural"},
+        }
+        return project
+
+    monkeypatch.setattr(widget_api, "get_project", registered_project)
     monkeypatch.setenv("SENTIO_WIDGET_ASR_API_SERVER", "https://asr.example.test/v1")
     monkeypatch.setenv("SENTIO_WIDGET_ASR_API_KEY", "test-asr-key")
     monkeypatch.setenv("SENTIO_WIDGET_ASR_USERNAME", "sentio")
@@ -225,3 +243,23 @@ def test_speech_routes_use_registered_engine_and_scoped_session(appClient, monke
     assert invalid.status_code == 422
     assert appClient.post(f"{WIDGET}/meta-live2d/tts", json=tts_payload).json() == {"audio": "YXVkaW8="}
     assert appClient.post(f"{WIDGET}/demo/tts", json=tts_payload).status_code == 401
+
+
+def test_widget_chat_budget_is_shared_and_expires(monkeypatch):
+    monkeypatch.setattr(widget_api, "widget_requests", widget_api.deque())
+    monkeypatch.setattr(widget_api, "monotonic", lambda: 0)
+    session = widget_api.WidgetSession("meta-live2d", 0)
+    for _ in range(6):
+        widget_api.reserve_chat(session)
+    with pytest.raises(widget_api.HTTPException) as error:
+        widget_api.reserve_chat(session)
+    assert error.value.status_code == 429
+    monkeypatch.setattr(widget_api, "monotonic", lambda: 60)
+    widget_api.reserve_chat(session)
+    for _ in range(113):
+        widget_api.reserve_chat(widget_api.WidgetSession("meta-live2d", 60))
+    with pytest.raises(widget_api.HTTPException) as error:
+        widget_api.reserve_chat(widget_api.WidgetSession("meta-live2d", 60))
+    assert error.value.status_code == 429
+    monkeypatch.setattr(widget_api, "monotonic", lambda: 3660)
+    widget_api.reserve_chat(session)

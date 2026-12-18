@@ -4,7 +4,7 @@ import type { WidgetConfig } from '@/lib/api/widget';
 export async function middleware(request: NextRequest) {
     if (request.nextUrl.searchParams.get('presentation') !== 'widget') return NextResponse.next();
 
-    const appId = request.nextUrl.pathname.split('/')[2];
+    const appId = request.nextUrl.pathname.split('/').filter(Boolean).at(-1) ?? '';
     const response = NextResponse.next();
     let ancestors = "'self'";
     try {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { 
-    useChatRecordStore, 
-    useSentioAgentStore, 
+import {
+    useChatRecordStore,
+    useSentioAgentStore,
     useSentioTtsStore,
     useSentioBasicStore,
 } from "@/lib/store/sentio";
@@ -56,6 +56,7 @@ export interface ChatTransport {
 
 export function useChatWithAgent(transport?: ChatTransport) {
     const [chatting, setChatting] = useState(false);
+    const [lastError, setLastError] = useState<string | null>(null);
     const { engine: agentEngine, settings: agentSettings } = useSentioAgentStore();
     const { engine: ttsEngine, settings: ttsSettings, enable: ttsEnabled } = useSentioTtsStore();
     const sound = useSentioBasicStore(state => state.sound);
@@ -88,6 +89,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
         postProcess?: (conversation_id: string, message_id: string, think: string, content: string) => void
     ) {
         abort();
+        setLastError(null);
         const request = new AbortController();
         controller.current = request;
         const { signal } = request;
@@ -136,12 +138,16 @@ export function useChatWithAgent(transport?: ChatTransport) {
                     : await api_tts_infer(ttsEngine, ttsSettings, text, audio.signal);
                 if (encoded && isCurrent() && !audio.signal.aborted) player.enqueue(base64ToArrayBuffer(encoded));
             }).catch(() => {
-                if (isCurrent() && !audio.signal.aborted) addToast({ title: 'TTS', color: 'warning' });
+                if (isCurrent() && !audio.signal.aborted) {
+                    setLastError('Speech playback unavailable');
+                    addToast({ title: 'TTS', color: 'warning' });
+                }
             });
         }
 
         function onError(error: Error) {
             if (!isCurrent() || finished) return;
+            setLastError(error.message);
             if (!content) reply.update({ role: CHAT_ROLE.AI, think: "", content: error.message });
             abort();
         }
@@ -205,7 +211,7 @@ export function useChatWithAgent(transport?: ChatTransport) {
         else api_agent_stream(agentEngine, agentSettings, message, conversationId.current, signal, onEvent, onError);
     }
 
-    return { chat, abort, stopPlayback, chatting, conversationId };
+    return { chat, abort, stopPlayback, chatting, lastError, conversationId };
 }
 
 function readChatAction(value: string): ChatAction | undefined {

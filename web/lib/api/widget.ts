@@ -11,7 +11,7 @@ export interface WidgetConfig {
     widget: { title: string; welcome: string; allowed_origins: string[] };
 }
 
-const publicPath = (appId: string) => '/adh/widget/v0/' + encodeURIComponent(appId);
+const publicPath = (appId: string) => '/meta-live2d/adh/widget/v0/' + encodeURIComponent(appId);
 
 async function expectSuccess(response: Response) {
     if (response.ok) return;

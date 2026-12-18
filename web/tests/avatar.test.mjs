@@ -26,7 +26,7 @@ test('the built-in Sentio apps can load MochiStar-42 with five motions', () => {
     const { character, ext } = apps[appId];
     assert.equal(ext.avatar_implementation ?? 'live2d', 'live2d', appId);
     assert.equal(character.resource_id, 'FREE_mochistar-42', appId);
-    assert.equal(read(`../public${character.link}`).subarray(1, 4).toString(), 'PNG', appId);
+    assert.equal(read(`../public${character.link.replace(/^\/meta-live2d/, '')}`).subarray(1, 4).toString(), 'PNG', appId);
   }
 
   const modelName = 'mochistar-42';

@@ -27,7 +27,7 @@
       "resource_id": "FREE_mochistar-42",
       "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
+      "link": "/meta-live2d/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -65,7 +65,7 @@
       "resource_id": "FREE_mochistar-42",
       "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
+      "link": "/meta-live2d/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -125,7 +125,7 @@
       "resource_id": "FREE_mochistar-42",
       "name": "mochistar-42",
       "type": "character",
-      "link": "/sentio/characters/free/mochistar-42/mochistar-42.png"
+      "link": "/meta-live2d/sentio/characters/free/mochistar-42/mochistar-42.png"
     },
     "type": "Freedom",
     "ext": {
@@ -136,9 +136,10 @@
       "avatar_implementation": "live2d"
     },
     "widget": {
-      "title": "Meta-Live2D 项目助手",
-      "welcome": "可以问我怎么启动和部署 Meta-Live2D。",
-      "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8880", "http://127.0.0.1:8880"],
+      "title": "Skygazer 小伴",
+      "welcome": "想聊什么？点下方按钮，直接和我说。",
+      "companion": true,
+      "allowed_origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8880", "http://127.0.0.1:8880", "https://skygazer42.com"],
       "page_ids": ["deployment"],
       "knowledge_files": ["knowledge/meta-live2d/README.md", "knowledge/meta-live2d/deploy_instrction.md"],
       "docs_demo": true,
@@ -152,16 +153,14 @@
           }
         },
         "asr": {
-          "name": "Dify",
-          "env": {
-            "api_server": "SENTIO_WIDGET_ASR_API_SERVER",
-            "api_key": "SENTIO_WIDGET_ASR_API_KEY",
-            "username": "SENTIO_WIDGET_ASR_USERNAME"
-          }
+          "name": "bailianSpeech",
+          "config": { "model": "qwen-audio-3.1-asr-flash" },
+          "env": { "api_key": "SENTIO_WIDGET_BAILIAN_API_KEY" }
         },
         "tts": {
-          "name": "EdgeTTS",
-          "config": { "voice": "zh-CN-XiaoxiaoNeural" }
+          "name": "bailianSpeech",
+          "config": { "model": "qwen-audio-3.1-tts-flash", "voice": "longanlingxin_v3.1" },
+          "env": { "api_key": "SENTIO_WIDGET_BAILIAN_API_KEY" }
         }
       },
       "actions": {

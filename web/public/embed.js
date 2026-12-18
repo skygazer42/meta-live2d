@@ -48,7 +48,7 @@
 
     function sync() {
       frame.style.width = open ? "min(420px, calc(100vw - 32px))" : "144px";
-      frame.style.height = open ? "min(620px, calc(100dvh - 32px))" : "162px";
+      frame.style.height = open ? "min(620px, calc(100dvh - 90px))" : "162px";
       if (ready) send("state");
     }
 

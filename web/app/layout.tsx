@@ -1,17 +1,15 @@
-import clsx from 'clsx';
-import {Inter} from 'next/font/google';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
 import {Providers} from "./providers";
 import type { Metadata } from 'next';
 import "@/styles/globals.css";
+import "@/styles/widget.css";
 // export const dynamic = 'error'
-const inter = Inter({subsets: ['latin']});
 
 export const metadata: Metadata = {
   title: 'skygazer42',
   icons: {
-    icon: '/favicon.ico',
+    icon: '/meta-live2d/favicon.ico',
   },
 };
 
@@ -20,13 +18,13 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  
+
   const locale = await getLocale();
   const messages = await getMessages();
 
   return (
     <html lang={locale} className='dark'>
-      <body className={clsx(inter.className)}>
+      <body className="font-sans">
         <NextIntlClientProvider messages={messages}>
           <Providers>
             <main>

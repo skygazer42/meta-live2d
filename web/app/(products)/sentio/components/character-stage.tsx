@@ -13,6 +13,7 @@ interface Props {
     getMouthOpen: () => number;
     background?: ResourceModel | null;
     loadingPreview?: ResourceModel | null;
+    portraitOnError?: boolean;
     className?: string;
     requestKey?: object;
     onReady?: () => void;
@@ -20,7 +21,7 @@ interface Props {
 }
 
 export function CharacterStage({
-    implementation, character, getMouthOpen, background, loadingPreview, className, requestKey, onReady, onError,
+    implementation, character, getMouthOpen, background, loadingPreview, portraitOnError = false, className, requestKey, onReady, onError,
 }: Props) {
     const t = useTranslations('Products.sentio.avatar');
     const { getActivity } = useSentioSpeech();
@@ -51,7 +52,7 @@ export function CharacterStage({
         };
         const fail = (error: Error) => {
             if (signal.aborted) return;
-            console.error('[Sentio Avatar] Load failed:', error);
+            if (!portraitOnError || !character?.link) console.error('[Sentio Avatar] Load failed:', error);
             controller.abort();
             finish(true, error.message);
             onError?.(error);
@@ -96,11 +97,13 @@ export function CharacterStage({
             document.removeEventListener('visibilitychange', scheduleTimeout);
             controller.abort();
         };
-    }, [implementation, character, requestKey, attempt, getActivity]);
+    }, [implementation, character, requestKey, attempt, getActivity, portraitOnError]);
 
     const current = result?.implementation === implementation &&
         result.character === character && result.requestKey === requestKey && result.attempt === attempt ? result : undefined;
     const preview = current?.failed ? character : loadingPreview || character;
+    const usingPortrait = Boolean(portraitOnError && preview?.link);
+    const showStatus = (!current || current.failed) && !usingPortrait;
 
     return (
         <div className={className || 'absolute inset-0'}>
@@ -118,10 +121,11 @@ export function CharacterStage({
             ))}
             {(!current || current.failed) && preview && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={preview.link} alt="" className="sentio-avatar-visual pointer-events-none absolute inset-0 h-full w-full object-contain" />
+                <img src={preview.link} alt="" data-avatar-portrait={current?.failed && usingPortrait ? 'fallback' : 'preview'}
+                    className="sentio-avatar-visual pointer-events-none absolute inset-0 h-full w-full object-contain" />
             )}
             <div ref={container} className="sentio-avatar-visual absolute inset-0" aria-hidden="true" />
-            {(!current || current.failed) && (
+            {showStatus && (
                 <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
                     {current?.failed ? (
                         <div className="pointer-events-auto flex flex-col items-center gap-2 rounded-xl bg-black/75 p-3 text-center text-sm text-white" role="alert">

@@ -1,7 +1,7 @@
 import * as PROTOCOL from "./protocol";
 
 export const DROPDOWN_DELAY = 500;
-export const PUBLIC_SRC_PATH = "/"
+export const PUBLIC_SRC_PATH = '/meta-live2d/';
 // 关于
 export const ABOUT_US = `
 每天我们都在探索AI如何改变世界，然而这个世界真正的不同是我们每个人看待世界的内心不同。在这样一个科技爆炸的时代里，似乎给AI提供各种提示词的人类才更像是活在提示词下的机器，但每一个你作为生命独一无二的个体，需要的从来都不是AI在统计学下计算的概率结果，而是对这个世界每一次探索的体验。我们想AI不是为了取代工作，不是为了危言耸听，更不是为了制造焦虑，或许AI也能在这感性的世界里让人们更加热爱这个世界？
