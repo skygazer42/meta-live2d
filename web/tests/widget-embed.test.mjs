@@ -56,6 +56,11 @@ test('avatar embed keeps its frame while toggling and replaces it for a new proj
     assert.equal(alpha.contentWindow.messages.at(-1).pageId, 'deployment');
     receive(alpha, 'https://assistant.test', 'collapse');
     assert.equal(alpha.contentWindow.messages.at(-1).open, false);
+    assert.equal(alpha.style.width, '144px');
+    listeners.get('message')({source:alpha.contentWindow, origin:'https://assistant.test', data:{channel:'sentio-widget',type:'bubble',visible:true}});
+    assert.equal(alpha.style.width, 'min(360px, calc(100vw - 24px))');
+    listeners.get('message')({source:alpha.contentWindow, origin:'https://unrelated.test', data:{channel:'sentio-widget',type:'bubble',visible:false}});
+    assert.equal(alpha.style.width, 'min(360px, calc(100vw - 24px))');
     window.SentioWidget.setContext({ appId: 'beta' });
     assert.equal(alpha.removed, true);
     assert.equal(alpha.contentWindow.messages.at(-1).type, 'dispose');

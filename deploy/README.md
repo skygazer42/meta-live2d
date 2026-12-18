@@ -80,3 +80,13 @@ and browser microphone access require separate deployment checks.
 The embedded widget has an explicit Start voice conversation button. A pause ends a spoken turn, which is transcribed and sent automatically. Recording pauses during recognition and reply playback, then resumes. Ending the conversation, collapsing the widget or hiding the page releases the microphone. A session lasts up to two minutes, and fifteen seconds without speech ends capture without an ASR request.
 
 Text input remains available outside voice sessions. Users grant browser and operating-system microphone permissions themselves. The detector uses local audio volume and silence. Noisy environments may require retrying or using text. Existing server quotas and the 30-second audio limit still apply.
+
+### Avatar conversation
+
+In the embedded desktop presentation, click the character to start voice
+conversation and click it again to end. The latest assistant reply appears in a
+bubble above and to the left of the character. Open chat keeps the full text
+composer and history. Switching between compact and full presentation ends
+capture and playback, while preserving the same scoped conversation history.
+Microphone capture still requires browser permission and releases on hidden
+page, session timeout, presentation switch or disposal.

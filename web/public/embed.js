@@ -38,6 +38,7 @@
     let timeout;
     let ready = false;
     let open = false;
+    let bubble = false;
     let active;
 
     function send(type) {
@@ -47,8 +48,8 @@
     }
 
     function sync() {
-      frame.style.width = open ? "min(420px, calc(100vw - 32px))" : "144px";
-      frame.style.height = open ? "min(620px, calc(100dvh - 90px))" : "162px";
+      frame.style.width = open ? "min(420px, calc(100vw - 32px))" : bubble ? "min(360px, calc(100vw - 24px))" : "144px";
+      frame.style.height = open ? "min(620px, calc(100dvh - 90px))" : bubble ? "min(420px, calc(100dvh - 130px))" : "194px";
       if (ready) send("state");
     }
 
@@ -69,6 +70,7 @@
       active = next;
       ready = false;
       open = false;
+      bubble = false;
       retry.hidden = true;
       frame = document.createElement("iframe");
       frame.title = "Sentio 项目助手";
@@ -115,6 +117,9 @@
           break;
         case "collapse":
           if (ready) open = false;
+          break;
+        case "bubble":
+          if (ready) bubble = event.data.visible === true;
           break;
         default:
           return;

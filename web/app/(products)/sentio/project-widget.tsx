@@ -65,7 +65,7 @@ export default function ProjectWidget({ appId, hostOrigin }: { appId: string; ho
     }, [appId, hostOrigin, attempt, disposed]);
 
     useEffect(() => {
-        if (!open || historyReady || !config || disposed) return;
+        if (historyReady || !config || disposed) return;
         useChatRecordStore.getState().setScope('widget:' + (hostOrigin ?? window.location.origin) + ':' + appId);
         setHistoryReady(true);
     }, [appId, config, disposed, hostOrigin, open, historyReady]);
@@ -110,6 +110,9 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
     const launcher = useRef<HTMLButtonElement>(null);
     const close = useRef<HTMLButtonElement>(null);
     const focused = useRef(false);
+    const reportBubble = useCallback((visible: boolean) => {
+        if (hostOrigin && window.parent !== window) window.parent.postMessage({ channel, type: 'bubble', visible }, hostOrigin);
+    }, [hostOrigin]);
     useEffect(() => {
         if (focused.current) (open ? close : launcher).current?.focus();
     }, [open]);
@@ -122,7 +125,7 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
                     toggle(false);
                 }
             }}>
-            <div className={open ? 'widget-panel-header' : 'absolute inset-0'}>
+            {open && <div className="widget-panel-header">
                 <div className={open ? 'widget-panel-avatar' : 'absolute inset-0'}>
                     <CharacterStage
                         implementation={config.ext.avatar_implementation ?? 'live2d'}
@@ -144,17 +147,15 @@ function WidgetPanel({ appId, hostOrigin, config, open, historyReady, getPageId,
                         </button>
                     </>
                 )}
-                {!open && (
-                    <button ref={launcher} type="button" aria-label={t('open', { title: config.widget.title })}
-                        className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                        onClick={() => { focused.current = true; toggle(true); }} />
-                )}
-            </div>
-            {historyReady && <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'hidden'} aria-label={config.widget.title}>
-                <p className="widget-panel-welcome">{config.widget.welcome}</p>
+            </div>}
+            {historyReady && <section className={open ? 'flex min-h-0 flex-1 flex-col' : 'absolute inset-0'} aria-label={config.widget.title}>
+                {open && <p className="widget-panel-welcome">{config.widget.welcome}</p>}
                 {open && <ChatRecord className="widget-panel-history min-h-0 flex-1" />}
-                <SpeechPlaybackNotice className="self-start px-4 pb-2 text-xs text-primary" />
-                <WidgetConversation active={open} transport={transport} asrEnabled={config.asr_enable} />
+                {open && <SpeechPlaybackNotice className="self-start px-4 pb-2 text-xs text-primary" />}
+                <WidgetConversation active={historyReady} transport={transport} asrEnabled={config.asr_enable}
+                    compact={!open} onExpand={() => { focused.current = true; toggle(true); }} onBubble={reportBubble}
+                    avatar={<CharacterStage implementation={config.ext.avatar_implementation ?? 'live2d'} character={config.character}
+                        portraitOnError getMouthOpen={() => player.mouthOpen(config.ext.lip_factor ?? 5)} />} />
             </section>}
         </div>
     );

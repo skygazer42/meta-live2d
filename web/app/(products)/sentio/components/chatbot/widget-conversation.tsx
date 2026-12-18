@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocale } from 'next-intl';
 import { MicrophoneIcon, PaperAirplaneIcon, StopIcon } from '@heroicons/react/24/solid';
 import { WidgetRecorder as Recorder } from '@/lib/utils/widget-recorder';
@@ -8,6 +8,8 @@ import { getSrcPath } from '@/lib/path';
 import { useChatWithAgent, type ChatTransport } from '../../hooks/chat';
 import { useSentioSpeech } from '../../speech';
 import { createUtteranceEndpoint } from '@/lib/utils/utterance';
+import { useChatRecordStore } from '@/lib/store/sentio';
+import { CHAT_ROLE } from '@/lib/protocol';
 
 type Phase = 'idle' | 'starting' | 'listening' | 'transcribing' | 'responding';
 type Session = { device?: Recorder; request?: AbortController; deadline?: number; timer?: number };
@@ -23,10 +25,14 @@ function microphoneError(error: unknown, chinese: boolean) {
     return chinese ? '无法开始录音，请检查麦克风和权限后重试。' : 'Could not record. Check your microphone and permissions.';
 }
 
-export function WidgetConversation({ active, transport, asrEnabled }: {
+export function WidgetConversation({ active, transport, asrEnabled, compact = false, avatar, onExpand, onBubble }: {
     active: boolean;
     transport: ChatTransport & { transcribe: (recording: Blob, signal: AbortSignal) => Promise<string> };
     asrEnabled: boolean;
+    compact?: boolean;
+    avatar?: ReactNode;
+    onExpand?: () => void;
+    onBubble?: (visible: boolean) => void;
 }) {
     const chinese = useLocale().startsWith('zh');
     const { chat, abort, chatting, lastError } = useChatWithAgent(transport);
@@ -40,6 +46,7 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
     const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
     const [deviceId, setDeviceId] = useState('');
     const selectedDevice = useRef(deviceId);
+    const reply = useChatRecordStore(state => [...state.chatRecord].reverse().find(message => message.role === CHAT_ROLE.AI)?.content ?? '');
     selectedDevice.current = deviceId;
     const refreshDevices = useCallback(async () => {
         try { setDevices((await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audioinput')); }
@@ -153,6 +160,9 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
         return () => { document.removeEventListener('visibilitychange', hidden); stop(); };
     }, [active, stop]);
 
+    // Changing presentation ends capture; conversation history remains shared.
+    useEffect(() => { stop(); }, [compact, stop]);
+
     useEffect(() => {
         if (!active) return;
         return player.setVoiceInput(phase === 'listening' ? 'Listening' : phase === 'transcribing' ? 'Thinking' : 'Idle');
@@ -166,33 +176,54 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
         : chatting || phase === 'responding' ? (chinese ? '正在想怎么回答你…' : 'Thinking about your reply…')
         : chinese ? '说说你的想法，我在这里' : 'Tell me what’s on your mind.';
 
+    const toggleVoice = () => {
+        if (voice) { stop(chinese ? '语音对话已结束。' : 'Voice conversation ended.'); return; }
+        latest.current.abort();
+        setError(''); setNotice(''); setVoice(true);
+        void player.unlock();
+        const current: Session = {};
+        session.current = current;
+        current.deadline = window.setTimeout(() => stop(chinese ? '本次语音对话已结束，点击可继续。' : 'This voice session ended. Start again to continue.'), 120000);
+        void beginTurn.current(current);
+    };
+    const bubbleVisible = Boolean(voice || error || notice || reply);
+    useEffect(() => { onBubble?.(compact && bubbleVisible); }, [compact, bubbleVisible, onBubble]);
+
+    const microphoneSelect = (devices.length > 1 || error) && <label className="widget-microphone-select">
+        <span>{chinese ? '麦克风' : 'Microphone'}</span>
+        <select aria-label={chinese ? '选择麦克风' : 'Select microphone'} value={deviceId} disabled={voice}
+            onChange={event => { setDeviceId(event.target.value); setError(''); }}>
+            <option value="">{chinese ? '系统默认设备' : 'System default'}</option>
+            {devices.filter(device => device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications').map((device, index) =>
+                <option key={device.deviceId} value={device.deviceId}>{device.label || `${chinese ? '输入设备' : 'Input'} ${index + 1}`}</option>)}
+        </select>
+    </label>;
+
+    if (compact) return <div className="widget-compact" data-phase={speaking ? 'speaking' : phase}>
+        {bubbleVisible && <div className="widget-speech-bubble">
+            <p className="widget-compact-status" role="status">{error ? (chinese ? '麦克风需要检查' : 'Check microphone') : voice || chatting || speaking ? status : chinese ? '点击我，接着聊' : 'Tap me to chat'}</p>
+            <p className="widget-compact-reply" role={error ? 'alert' : 'log'} aria-live="polite">{error || (reply && reply !== '...' ? reply : notice || (chinese ? '我在这里，你说吧。' : 'I’m here. Go ahead.'))}</p>
+            {error && microphoneSelect}
+        </div>}
+        <button type="button" className="widget-avatar-talk" disabled={!active || !asrEnabled} aria-pressed={voice}
+            aria-label={voice ? (chinese ? '结束语音对话' : 'End voice conversation') : (chinese ? '点击小人开始聊天' : 'Talk to companion')}
+            title={voice ? (chinese ? '点击结束语音' : 'Tap to stop') : (chinese ? '点击小人，直接说话' : 'Tap and speak')} onClick={toggleVoice}>
+            {avatar}
+            <span className={voice ? 'widget-avatar-state is-live' : 'widget-avatar-state'}>{voice ? (chinese ? '点击结束' : 'Stop') : (chinese ? '点我说话' : 'Talk')}</span>
+        </button>
+        <button type="button" className="widget-open-chat" onClick={onExpand}>{chinese ? '打开聊天框 ↗' : 'Open chat ↗'}</button>
+    </div>;
+
     return <div className="widget-conversation" data-phase={speaking ? 'speaking' : phase}>
         <div className="widget-voice-status" role="status" aria-live="polite">
             <span className={voice || speaking || chatting ? 'widget-status-dot is-active' : 'widget-status-dot'} />
             <span>{status}</span>
         </div>
         {error && <p className="widget-voice-error" role="alert">{error}</p>}
-        {(devices.length > 1 || error) && <label className="widget-microphone-select">
-            <span>{chinese ? '麦克风' : 'Microphone'}</span>
-            <select aria-label={chinese ? '选择麦克风' : 'Select microphone'} value={deviceId} disabled={voice}
-                onChange={event => { setDeviceId(event.target.value); setError(''); }}>
-                <option value="">{chinese ? '系统默认设备' : 'System default'}</option>
-                {devices.filter(device => device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications').map((device, index) =>
-                    <option key={device.deviceId} value={device.deviceId}>{device.label || `${chinese ? '输入设备' : 'Input'} ${index + 1}`}</option>)}
-            </select>
-        </label>}
+        {microphoneSelect}
         {notice && !voice && <p className="widget-voice-notice" role="status">{notice}</p>}
         {asrEnabled && <button type="button" className={voice ? 'widget-voice-button is-live' : 'widget-voice-button'}
-            disabled={!active} aria-pressed={voice} onClick={() => {
-                if (voice) { stop(chinese ? '语音对话已结束。' : 'Voice conversation ended.'); return; }
-                latest.current.abort();
-                setError(''); setNotice(''); setVoice(true);
-                void player.unlock();
-                const current: Session = {};
-                session.current = current;
-                current.deadline = window.setTimeout(() => stop(chinese ? '本次语音对话已结束，点击可继续。' : 'This voice session ended. Start again to continue.'), 120000);
-                void beginTurn.current(current);
-            }}>
+            disabled={!active} aria-pressed={voice} onClick={toggleVoice}>
             {voice ? <StopIcon aria-hidden="true" /> : <MicrophoneIcon aria-hidden="true" />}
             <span>{voice ? (chinese ? '结束语音对话' : 'End voice conversation') : (chinese ? '开始语音聊天' : 'Start voice conversation')}</span>
             {voice && <span className="widget-voice-bars" aria-hidden="true"><i /><i /><i /><i /></span>}
