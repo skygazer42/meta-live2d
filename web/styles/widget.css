@@ -47,6 +47,8 @@
 .widget-text-composer button svg { width: 19px; height: 19px; }
 .widget-stop-reply { display: block; margin: 10px auto 0; min-height: 32px; color: var(--widget-accent); font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .widget-voice-error { margin-bottom: 12px; color: #ffd6b8; font-size: 13px; line-height: 1.65; }
+.widget-microphone-select { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; color: var(--widget-muted); font-size: 12px; }
+.widget-microphone-select select { flex: 1; min-width: 0; padding: 8px; border: 1px solid #40534f; border-radius: 8px; background: #102127; color: var(--widget-text); }
 .widget-voice-notice { margin-bottom: 12px; color: var(--widget-muted); font-size: 12px; line-height: 1.6; }
 .widget-panel button:focus-visible { outline: 2px solid var(--widget-accent); outline-offset: 3px; }
 .widget-voice-bars { display: flex; height: 16px; gap: 3px; align-items: center; margin-left: 4px; }

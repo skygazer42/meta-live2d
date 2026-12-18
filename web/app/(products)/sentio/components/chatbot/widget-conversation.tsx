@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale } from 'next-intl';
 import { MicrophoneIcon, PaperAirplaneIcon, StopIcon } from '@heroicons/react/24/solid';
-import Recorder from 'js-audio-recorder';
+import { WidgetRecorder as Recorder } from '@/lib/utils/widget-recorder';
+import { getSrcPath } from '@/lib/path';
 import { useChatWithAgent, type ChatTransport } from '../../hooks/chat';
 import { useSentioSpeech } from '../../speech';
 import { createUtteranceEndpoint } from '@/lib/utils/utterance';
@@ -17,7 +18,8 @@ function microphoneError(error: unknown, chinese: boolean) {
         ? '麦克风权限被阻止。请在浏览器和系统设置中允许 Chrome 使用麦克风，然后重试。'
         : 'Microphone access is blocked. Allow it in your browser and system settings, then retry.';
     if (name === 'NotFoundError') return chinese ? '没有找到麦克风，请连接后重试。' : 'No microphone found. Connect one and retry.';
-    if (name === 'NotReadableError') return chinese ? '麦克风暂时无法使用，请检查设备或关闭占用它的应用。' : 'The microphone is unavailable. Check the device or close another app using it.';
+    if (name === 'NotReadableError') return chinese ? 'Chrome 无法打开当前麦克风。请在下方切换输入设备；若仍失败，请在 Windows 声音设置测试该设备，并关闭占用麦克风的应用。' : 'Chrome cannot open this microphone. Select another input below, or test it in system sound settings and close apps using it.';
+    if (name === 'OverconstrainedError') return chinese ? '所选麦克风已不可用，请换一个输入设备。' : 'The selected microphone is unavailable. Choose another input.';
     return chinese ? '无法开始录音，请检查麦克风和权限后重试。' : 'Could not record. Check your microphone and permissions.';
 }
 
@@ -35,6 +37,14 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
     const [draft, setDraft] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
+    const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+    const [deviceId, setDeviceId] = useState('');
+    const selectedDevice = useRef(deviceId);
+    selectedDevice.current = deviceId;
+    const refreshDevices = useCallback(async () => {
+        try { setDevices((await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'audioinput')); }
+        catch { setDevices([]); }
+    }, []);
     const session = useRef<Session>();
     const busySeen = useRef(false);
     const latest = useRef({ chat, abort, transport, chinese });
@@ -94,7 +104,7 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
     beginTurn.current = async current => {
         if (session.current !== current || current.device) return;
         setPhase('starting');
-        const device = new Recorder({ sampleBits: 16, sampleRate: 16000, numChannels: 1, compiling: false });
+        const device = new Recorder(getSrcPath('audio/widget-recorder.js'), selectedDevice.current);
         current.device = device;
         const endpoint = createUtteranceEndpoint();
         device.onprogress = ({ duration, vol }) => {
@@ -110,12 +120,14 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
                 return;
             }
             setPhase('listening');
+            void refreshDevices();
         } catch (failure) {
             await device.destroy().catch(() => {});
             if (session.current !== current) return;
             current.device = undefined;
             stop();
             setError(microphoneError(failure, latest.current.chinese));
+            void refreshDevices();
         }
     };
 
@@ -160,6 +172,15 @@ export function WidgetConversation({ active, transport, asrEnabled }: {
             <span>{status}</span>
         </div>
         {error && <p className="widget-voice-error" role="alert">{error}</p>}
+        {(devices.length > 1 || error) && <label className="widget-microphone-select">
+            <span>{chinese ? '麦克风' : 'Microphone'}</span>
+            <select aria-label={chinese ? '选择麦克风' : 'Select microphone'} value={deviceId} disabled={voice}
+                onChange={event => { setDeviceId(event.target.value); setError(''); }}>
+                <option value="">{chinese ? '系统默认设备' : 'System default'}</option>
+                {devices.filter(device => device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications').map((device, index) =>
+                    <option key={device.deviceId} value={device.deviceId}>{device.label || `${chinese ? '输入设备' : 'Input'} ${index + 1}`}</option>)}
+            </select>
+        </label>}
         {notice && !voice && <p className="widget-voice-notice" role="status">{notice}</p>}
         {asrEnabled && <button type="button" className={voice ? 'widget-voice-button is-live' : 'widget-voice-button'}
             disabled={!active} aria-pressed={voice} onClick={() => {
