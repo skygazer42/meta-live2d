@@ -211,7 +211,7 @@ export function WidgetConversation({ active, transport, asrEnabled, compact = fa
             {avatar}
             <span className={voice ? 'widget-avatar-state is-live' : 'widget-avatar-state'}>{voice ? (chinese ? '点击结束' : 'Stop') : (chinese ? '点我说话' : 'Talk')}</span>
         </button>
-        <button type="button" className="widget-open-chat" onClick={onExpand}>{chinese ? '打开聊天框 ↗' : 'Open chat ↗'}</button>
+        <button type="button" className="widget-open-chat" aria-label={chinese ? '打开聊天框' : 'Open chat'} title={chinese ? '打开聊天框' : 'Open chat'} onClick={onExpand}>{chinese ? '打开聊天框 ↗' : 'Open chat ↗'}</button>
     </div>;
 
     return <div className="widget-conversation" data-phase={speaking ? 'speaking' : phase}>
