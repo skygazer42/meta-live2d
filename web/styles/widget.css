@@ -57,7 +57,7 @@
 .widget-open-chat { position:absolute; z-index:3; right:7px; bottom:3px; display:grid; place-items:center; width:30px; height:30px; min-height:30px; padding:0; border:1px solid #bde1cb66; border-radius:999px; color:#f3f4ef; background:#172d2bef; box-shadow:0 5px 14px #07131955; font-size:0; backdrop-filter:blur(8px); transition:background 150ms ease,border-color 150ms ease,transform 150ms ease; }
 .widget-open-chat::after { content:"↗"; font-size:13px; line-height:1; }
 .widget-open-chat:hover { border-color:#bde1cb; background:#29443e; transform:translateY(-1px); }
-.widget-speech-bubble { position:absolute; bottom:194px; right:34px; left:4px; max-height:calc(100% - 202px); padding:14px 16px; border:1px solid #536d62; border-radius:18px 18px 4px 18px; background:#14262af5; box-shadow:0 8px 24px #0002; overflow-y:auto; }
+.widget-speech-bubble { position:absolute; bottom:170px; right:34px; left:4px; max-height:calc(100% - 178px); padding:14px 16px; border:1px solid #536d62; border-radius:18px 18px 4px 18px; background:#14262af5; box-shadow:0 8px 24px #0002; overflow-y:auto; }
 .widget-compact-status { color:#bde1cb; font-size:11px; margin-bottom:7px; line-height:1.5; }
 .widget-compact-reply { white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.75; }
 .widget-speech-bubble .widget-microphone-select { margin-top:10px; margin-bottom:0; display:block; }
